@@ -13,11 +13,11 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="icon" href="/assets/ptc-college-crest.png" type="image/png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-<link rel="stylesheet" href="/src/styles/main.css?v=2026-12-01-viewonly-analytics-v1">
+<link rel="stylesheet" href="/src/styles/main.css?v=2026-12-01-branch-trainee-analytics-v2">
 
 <link rel="preload" as="image" href="/assets/ptc-manawan-hero-campus.webp" type="image/webp">
 <link rel="preload" as="image" href="/assets/ptc-manawan-login-parade.webp" type="image/webp">
-  <link rel="stylesheet" href="/src/styles/ptc-ui-enhancements.css?v=20261201-viewonly-analytics-v1">
+  <link rel="stylesheet" href="/src/styles/ptc-ui-enhancements.css?v=20261201-branch-trainee-analytics-v2">
 <link rel="stylesheet" href="/src/styles/ptc-login-staff-polish.css?v=20261127-ui-polish">
 </head>
 
@@ -425,8 +425,12 @@
     <button class="pts-kpi-card pts-kpi-pink" type="button"><span class="pts-kpi-label">Repatriate</span><span class="pts-kpi-value" id="ptsKpiRepatriate">0</span><span class="pts-kpi-foot">Trainees recorded as repatriated</span><span class="pts-kpi-icon">↗</span></button>
   </div>
   <div class="card pts-course-card">
-    <div class="card-hdr"><span class="card-title">Overall Trainee Attendance Analysis · <span id="ptsShiftHeading">Morning</span></span><span class="access-help" id="ptsTraineeDataStatus">Loading Manawan trainee data…</span></div>
-    <div class="tbl-wrap"><table><thead><tr><th>Course</th><th>Total Enrolled</th><th>Present</th><th>Absent</th></tr></thead><tbody id="ptsCourseWiseTbody"><tr><td colspan="4">Loading course-wise attendance…</td></tr></tbody></table></div>
+    <div class="card-hdr"><span class="card-title">Course-wise Daily Attendance · <span id="ptsShiftHeading">Morning</span></span><span class="access-help">Click a course or status to view trainees</span><button type="button" id="ptsRemoveDummyCourseButton" class="btn btn-outline btn-sm" data-permission="super_admin" style="display:none" onclick="removePtsDemoCourse()">Remove accidental demo course</button></div>
+    <div id="ptsCourseDonutGrid" class="pts-donut-grid"><div class="access-help">Loading course visuals…</div></div>
+  </div>
+  <div class="card pts-course-card">
+    <div class="card-hdr"><span class="card-title">Course-wise Daily Statement</span><span class="access-help" id="ptsTraineeDataStatus">Loading Manawan trainee data…</span></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Sr. No.</th><th>Course</th><th>Total Enrolled</th><th>Present</th><th>Absent</th><th>Leave</th><th>OSD</th><th>Medical Rest</th><th>Long Weekend</th><th>Not Marked</th></tr></thead><tbody id="ptsCourseWiseTbody"><tr><td colspan="10">Loading course-wise attendance…</td></tr></tbody></table></div>
   </div>
   <div class="grid2 pts-dashboard-lower">
     <div class="card">
@@ -466,6 +470,14 @@
   <div class="kpi-card kpi-purple" onclick="showScreen('leave',document.querySelector('[data-screen=leave]'))">
     <div class="kpi-top"><span class="kpi-label">On Leave</span><div class="kpi-icon">🏖</div></div>
     <div class="kpi-value" id="kpiLeave">0</div><div class="kpi-sub">Approved staff leave</div>
+  </div>
+  <div class="kpi-card kpi-green" role="button" tabindex="0" onclick="openDashboardChartDetails('staff','all','','shift_duty')">
+    <div class="kpi-top"><span class="kpi-label">Shift Duty</span><div class="kpi-icon">◷</div></div>
+    <div class="kpi-value" id="kpiShiftDuty">0</div><div class="kpi-sub">Assigned shift duty</div>
+  </div>
+  <div class="kpi-card kpi-slate" role="button" tabindex="0" onclick="openDashboardChartDetails('staff','all','','duty_rest')">
+    <div class="kpi-top"><span class="kpi-label">Duty Rest</span><div class="kpi-icon">▦</div></div>
+    <div class="kpi-value" id="kpiDutyRest">0</div><div class="kpi-sub">Approved duty rest</div>
   </div>
   <div class="kpi-card kpi-amber clickable-kpi" role="button" tabindex="0" onclick="openDashboardDiscrepancies('missing_check_in')">
     <div class="kpi-top"><span class="kpi-label">Missing Check-in</span><div class="kpi-icon">⚠</div></div>
@@ -516,12 +528,28 @@
     <div class="card-hdr"><span class="card-title">Branch Summary</span></div>
     <div class="tbl-wrap" id="deptSummaryScroll">
       <table>
-        <thead><tr><th>Branch</th><th>Total</th><th>Present</th><th>Absent</th><th>On Leave</th></tr></thead>
-        <tbody id="deptSummaryBody"><tr><td colspan="5">Loading PTC staff data…</td></tr></tbody>
+        <thead><tr><th>Branch</th><th>Total Staff</th><th>Present</th><th>Absent</th><th>Leave</th><th>Duty Rest</th><th>OSD</th><th>Shift Duty</th><th>Not Processed</th></tr></thead>
+        <tbody id="deptSummaryBody"><tr><td colspan="9">Loading PTC staff data…</td></tr></tbody>
       </table>
     </div>
   </div>
 </div>
+<div class="pts-staff-analytics-grid">
+  <section class="card pts-analytics-panel">
+    <div class="card-hdr"><span class="card-title">Rank-wise Strength</span><span class="access-help">Click a rank to view staff</span></div>
+    <div id="staffRankStrength" class="pts-rank-strength"><div class="access-help">Loading rank strength…</div></div>
+  </section>
+  <section class="card pts-analytics-panel">
+    <div class="card-hdr"><span class="card-title">Branch-wise Daily Attendance</span><span class="access-help">Click a branch to view staff</span></div>
+    <div id="staffBranchDonutGrid" class="pts-donut-grid pts-donut-grid-compact"><div class="access-help">Loading branch visuals…</div></div>
+  </section>
+</div>
+<section class="card pts-analytics-panel" style="margin-top:14px">
+  <div class="card-hdr"><span class="card-title">Category-wise Daily Attendance</span><span class="access-help">Click a category or status to view staff</span></div>
+  <div id="staffCategoryDonutGrid" class="pts-donut-grid"><div class="access-help">Loading category visuals…</div></div>
+  <div class="card-hdr" style="margin-top:18px"><span class="card-title">Category-wise Daily Statement</span></div>
+  <div class="tbl-wrap"><table><thead><tr><th>Sr. No.</th><th>Category</th><th>Total Staff</th><th>Present</th><th>Absent</th><th>Leave</th><th>Duty Rest</th><th>OSD</th><th>Shift Duty</th><th>Not Processed</th></tr></thead><tbody id="staffCategoryStatementTbody"><tr><td colspan="10">Loading category statement…</td></tr></tbody></table></div>
+</section>
 <div class="grid2">
   <div class="card">
     <div class="card-hdr"><span class="card-title">Recent Attendance Activity</span><span class="card-action" onclick="showScreen('live',document.querySelector('[data-screen=live]'))">View All →</span></div>
@@ -540,6 +568,11 @@
 </div>
 </div><!-- /fullDashboardContent -->
 <div id="viewOnlyDashboard" class="view-only-dashboard" style="display:none">
+  <div class="pts-dashboard-switch vo-dashboard-switch" role="tablist" aria-label="View Only dashboard category">
+    <button type="button" id="viewOnlyModeTrainee" class="active" role="tab" aria-selected="true" onclick="setViewOnlyDashboardMode('trainee')">♙ Trainee</button>
+    <button type="button" id="viewOnlyModeStaff" role="tab" aria-selected="false" onclick="setViewOnlyDashboardMode('staff')">♙ Staff</button>
+  </div>
+  <div id="viewOnlyStaffDashboard">
   <div class="vo-dashboard-toolbar">
     <div><strong>Previous-Day Attendance Overview</strong><span id="viewOnlyDateLabel">Loading previous day…</span></div>
     <button class="btn btn-outline btn-sm" type="button" onclick="loadViewOnlyDashboard()">↻ Refresh</button>
@@ -549,6 +582,8 @@
     <button type="button" class="kpi-card kpi-green" onclick="openViewOnlyDetail('metric','present')"><span class="kpi-top"><span class="kpi-label">Present</span><span class="kpi-icon">✓</span></span><span class="kpi-value" id="viewOnlyPresent">0</span><span class="kpi-sub">Including late and early arrivals</span></button>
     <button type="button" class="kpi-card kpi-red" onclick="openViewOnlyDetail('metric','absent')"><span class="kpi-top"><span class="kpi-label">Absent</span><span class="kpi-icon">!</span></span><span class="kpi-value" id="viewOnlyAbsent">0</span><span class="kpi-sub">Marked absent</span></button>
     <button type="button" class="kpi-card kpi-amber" onclick="openViewOnlyDetail('metric','late')"><span class="kpi-top"><span class="kpi-label">Late Arrivals</span><span class="kpi-icon">◷</span></span><span class="kpi-value" id="viewOnlyLate">0</span><span class="kpi-sub">Late check-ins</span></button>
+    <button type="button" class="kpi-card kpi-green" onclick="openViewOnlyDetail('metric','shift_duty')"><span class="kpi-top"><span class="kpi-label">Shift Duty</span><span class="kpi-icon">◷</span></span><span class="kpi-value" id="viewOnlyShiftDuty">0</span><span class="kpi-sub">Assigned duty status</span></button>
+    <button type="button" class="kpi-card kpi-slate" onclick="openViewOnlyDetail('metric','duty_rest')"><span class="kpi-top"><span class="kpi-label">Duty Rest</span><span class="kpi-icon">▦</span></span><span class="kpi-value" id="viewOnlyDutyRest">0</span><span class="kpi-sub">Approved duty rest</span></button>
     <button type="button" class="kpi-card kpi-purple" onclick="openViewOnlyDetail('metric','on_leave')"><span class="kpi-top"><span class="kpi-label">On Leave</span><span class="kpi-icon">▣</span></span><span class="kpi-value" id="viewOnlyOnLeave">0</span><span class="kpi-sub">Approved leave</span></button>
     <button type="button" class="kpi-card kpi-violet" onclick="openViewOnlyDetail('metric','osd')"><span class="kpi-top"><span class="kpi-label">OSD</span><span class="kpi-icon">🛡</span></span><span class="kpi-value" id="viewOnlyOsd">0</span><span class="kpi-sub">Official duty</span></button>
     <button type="button" class="kpi-card kpi-blue" onclick="openViewOnlyDetail('metric','osd_permanent')"><span class="kpi-top"><span class="kpi-label">OSD Permanent</span><span class="kpi-icon">🏅</span></span><span class="kpi-value" id="viewOnlyOsdPermanent">0</span><span class="kpi-sub">Permanent official duty</span></button>
@@ -565,6 +600,9 @@
           <circle data-vo-donut="early_arrival" cx="60" cy="60" r="43" fill="none" stroke="#0ea5e9" stroke-width="15" transform="rotate(-90 60 60)" onclick="openViewOnlyDetail('status','early_arrival')"/>
           <circle data-vo-donut="absent" cx="60" cy="60" r="43" fill="none" stroke="#ef4444" stroke-width="15" transform="rotate(-90 60 60)" onclick="openViewOnlyDetail('status','absent')"/>
           <circle data-vo-donut="on_leave" cx="60" cy="60" r="43" fill="none" stroke="#8b5cf6" stroke-width="15" transform="rotate(-90 60 60)" onclick="openViewOnlyDetail('status','on_leave')"/>
+          <circle data-vo-donut="osd" cx="60" cy="60" r="43" fill="none" stroke="#7c3aed" stroke-width="15" transform="rotate(-90 60 60)" onclick="openViewOnlyDetail('status','osd')"/>
+          <circle data-vo-donut="duty_rest" cx="60" cy="60" r="43" fill="none" stroke="#64748b" stroke-width="15" transform="rotate(-90 60 60)" onclick="openViewOnlyDetail('status','duty_rest')"/>
+          <circle data-vo-donut="shift_duty" cx="60" cy="60" r="43" fill="none" stroke="#22c55e" stroke-width="15" transform="rotate(-90 60 60)" onclick="openViewOnlyDetail('status','shift_duty')"/>
           <circle data-vo-donut="not_checked_in" cx="60" cy="60" r="43" fill="none" stroke="#94a3b8" stroke-width="15" transform="rotate(-90 60 60)" onclick="openViewOnlyDetail('status','not_checked_in')"/>
           <text id="viewOnlyDonutCenter" x="60" y="57" text-anchor="middle" font-size="17" font-weight="800" fill="currentColor">0%</text>
           <text x="60" y="72" text-anchor="middle" font-size="7" fill="currentColor">ATTENDANCE</text>
@@ -577,6 +615,24 @@
       <div id="viewOnlyBranchChart" class="vo-bar-list"><div class="access-help">Loading branch analysis…</div></div>
     </section>
   </div>
+  <div class="pts-staff-analytics-grid vo-staff-analytics-grid">
+    <section class="card pts-analytics-panel">
+      <div class="card-hdr"><span class="card-title">Rank-wise Strength</span><span class="access-help">Click a rank to view staff</span></div>
+      <div id="viewOnlyRankStrength" class="pts-rank-strength"><div class="access-help">Loading rank strength…</div></div>
+    </section>
+    <section class="card pts-analytics-panel">
+      <div class="card-hdr"><span class="card-title">Branch-wise Daily Attendance</span><span class="access-help">Click a branch to view staff</span></div>
+      <div id="viewOnlyBranchDonutGrid" class="pts-donut-grid pts-donut-grid-compact"><div class="access-help">Loading branch visuals…</div></div>
+      <div class="card-hdr" style="margin-top:16px"><span class="card-title">Branch-wise Daily Statement</span></div>
+      <div class="tbl-wrap"><table><thead><tr><th>Branch</th><th>Total</th><th>Present</th><th>Absent</th><th>Leave</th><th>Duty Rest</th><th>OSD</th><th>Shift Duty</th><th>Not Processed</th></tr></thead><tbody id="viewOnlyBranchStatementTbody"><tr><td colspan="9">Loading branch statement…</td></tr></tbody></table></div>
+    </section>
+  </div>
+  <section class="card pts-analytics-panel" style="margin-top:14px">
+    <div class="card-hdr"><span class="card-title">Category-wise Daily Attendance</span><span class="access-help">Click a category or status to view staff</span></div>
+    <div id="viewOnlyCategoryDonutGrid" class="pts-donut-grid"><div class="access-help">Loading category visuals…</div></div>
+    <div class="card-hdr" style="margin-top:18px"><span class="card-title">Category-wise Daily Statement</span></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Sr. No.</th><th>Category</th><th>Total Staff</th><th>Present</th><th>Absent</th><th>Leave</th><th>Duty Rest</th><th>OSD</th><th>Shift Duty</th><th>Not Processed</th></tr></thead><tbody id="viewOnlyCategoryStatementTbody"><tr><td colspan="10">Loading category statement…</td></tr></tbody></table></div>
+  </section>
   <div class="vo-chart-grid vo-chart-grid-lower">
     <section class="card vo-chart-card">
       <div class="card-hdr"><span class="card-title">Shift-wise Attendance</span><span class="access-help">Click a shift for details</span></div>
@@ -596,12 +652,44 @@
     <div class="vo-table-filters">
       <input class="f-input" type="search" id="viewOnlySearch" placeholder="Search employee name, ID or branch…" oninput="renderViewOnlyAttendance()" autocomplete="off">
       <select class="f-input" id="viewOnlyBranchFilter" onchange="renderViewOnlyAttendance()"><option value="">All Branches</option></select>
-      <select class="f-input" id="viewOnlyStatusFilter" onchange="renderViewOnlyAttendance()"><option value="">All Attendance Statuses</option><option value="present">Present</option><option value="late">Late</option><option value="early_arrival">Early Arrival</option><option value="absent">Absent</option><option value="on_leave">On Leave</option><option value="not_checked_in">Not Checked In</option></select>
+      <select class="f-input" id="viewOnlyStatusFilter" onchange="renderViewOnlyAttendance()"><option value="">All Attendance Statuses</option><option value="present">Present</option><option value="late">Late</option><option value="early_arrival">Early Arrival</option><option value="absent">Absent</option><option value="on_leave">On Leave</option><option value="osd">OSD</option><option value="duty_rest">Duty Rest</option><option value="shift_duty">Shift Duty</option><option value="not_checked_in">Not Checked In</option></select>
     </div>
-    <div class="tbl-wrap"><table><thead><tr><th>Employee ID</th><th>Employee Name</th><th>Branch</th><th>Shift</th><th>Check In</th><th>Check Out</th><th>Status</th></tr></thead>
-      <tbody id="viewOnlyAttendanceTbody"><tr><td colspan="7">Loading previous-day attendance…</td></tr></tbody></table></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Employee ID</th><th>Employee Name</th><th>Branch</th><th>Category</th><th>Shift</th><th>Check In</th><th>Check Out</th><th>Status</th></tr></thead>
+      <tbody id="viewOnlyAttendanceTbody"><tr><td colspan="8">Loading previous-day attendance…</td></tr></tbody></table></div>
     <div id="viewOnlyAttendancePagination" class="pagination"></div>
   </div>
+  </div><!-- /viewOnlyStaffDashboard -->
+  <div id="viewOnlyTraineeDashboard" style="display:none">
+    <div class="vo-dashboard-toolbar">
+      <div><strong>Previous-Day Trainee Attendance Overview</strong><span id="viewOnlyTraineeDateLabel">Loading previous day…</span></div>
+      <label class="vo-shift-picker">Shift <select id="viewOnlyTraineeShift" onchange="loadViewOnlyTraineeDashboard()"><option>Morning</option><option>Evening</option></select></label>
+    </div>
+    <div class="view-only-kpi-grid">
+      <button type="button" class="kpi-card kpi-blue" onclick="openDashboardChartDetails('trainee','all','')"><span class="kpi-top"><span class="kpi-label">Total Enrolled</span><span class="kpi-icon">♙</span></span><span class="kpi-value" id="viewOnlyTraineeTotal">0</span><span class="kpi-sub">Visible trainee roster</span></button>
+      <button type="button" class="kpi-card kpi-green" onclick="openDashboardChartDetails('trainee','status','present')"><span class="kpi-top"><span class="kpi-label">Present</span><span class="kpi-icon">✓</span></span><span class="kpi-value" id="viewOnlyTraineePresent">0</span><span class="kpi-sub">Present and early arrivals</span></button>
+      <button type="button" class="kpi-card kpi-red" onclick="openDashboardChartDetails('trainee','status','absent')"><span class="kpi-top"><span class="kpi-label">Absent</span><span class="kpi-icon">!</span></span><span class="kpi-value" id="viewOnlyTraineeAbsent">0</span><span class="kpi-sub">Marked absent</span></button>
+      <button type="button" class="kpi-card kpi-cyan" onclick="openDashboardChartDetails('trainee','status','leave')"><span class="kpi-top"><span class="kpi-label">Leave</span><span class="kpi-icon">▣</span></span><span class="kpi-value" id="viewOnlyTraineeLeave">0</span><span class="kpi-sub">Approved leave and rest</span></button>
+      <button type="button" class="kpi-card kpi-slate" onclick="openDashboardChartDetails('trainee','status','long_weekend')"><span class="kpi-top"><span class="kpi-label">Long Weekend</span><span class="kpi-icon">▦</span></span><span class="kpi-value" id="viewOnlyTraineeLongWeekend">0</span><span class="kpi-sub">Approved long weekend</span></button>
+      <button type="button" class="kpi-card kpi-violet" onclick="openDashboardChartDetails('trainee','status','osd')"><span class="kpi-top"><span class="kpi-label">OSD</span><span class="kpi-icon">♙</span></span><span class="kpi-value" id="viewOnlyTraineeOsd">0</span><span class="kpi-sub">Official duty</span></button>
+      <button type="button" class="kpi-card kpi-amber" onclick="openDashboardChartDetails('trainee','status','medical_rest')"><span class="kpi-top"><span class="kpi-label">Medical Rest</span><span class="kpi-icon">＋</span></span><span class="kpi-value" id="viewOnlyTraineeMedical">0</span><span class="kpi-sub">Medical rest</span></button>
+      <button type="button" class="kpi-card kpi-pink" onclick="openDashboardChartDetails('trainee','status','repatriated')"><span class="kpi-top"><span class="kpi-label">Repatriate</span><span class="kpi-icon">↗</span></span><span class="kpi-value" id="viewOnlyTraineeRepatriate">0</span><span class="kpi-sub">Recorded repatriations</span></button>
+    </div>
+    <div class="card pts-course-card">
+      <div class="card-hdr"><span class="card-title">Course-wise Daily Attendance</span><span class="access-help">Click a course or status to view trainees</span></div>
+      <div id="viewOnlyTraineeCourseDonuts" class="pts-donut-grid"><div class="access-help">Loading course visuals…</div></div>
+      <div class="card-hdr" style="margin-top:16px"><span class="card-title">Course-wise Daily Statement</span></div>
+      <div class="tbl-wrap"><table><thead><tr><th>Sr. No.</th><th>Course</th><th>Total</th><th>Present</th><th>Absent</th><th>Leave</th><th>OSD</th><th>Medical Rest</th><th>Long Weekend</th><th>Not Marked</th></tr></thead><tbody id="viewOnlyTraineeCourseStatementTbody"><tr><td colspan="10">Loading course statement…</td></tr></tbody></table></div>
+    </div>
+    <div class="grid2 pts-dashboard-lower">
+      <div class="card"><div class="card-hdr"><span class="card-title">Trainee Attendance Distribution</span><span class="access-help" id="viewOnlyTraineeDistributionTotal">0 trainees</span></div><div id="viewOnlyTraineeDistribution" class="pts-status-distribution"></div></div>
+      <div class="card"><div class="card-hdr"><span class="card-title">Recent Trainee Attendance Activity</span><span class="access-help">Previous day</span></div><div class="tbl-wrap"><table><thead><tr><th>Trainee</th><th>Course / Platoon</th><th>Check In</th><th>Check Out</th><th>Status</th></tr></thead><tbody id="viewOnlyTraineeActivityTbody"><tr><td colspan="5">Loading trainee activity…</td></tr></tbody></table></div></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <div class="card-hdr"><span class="card-title">Previous Day Trainee Attendance</span><span class="access-help" id="viewOnlyTraineeAttendanceCount">Loading trainee records…</span></div>
+      <div class="vo-table-filters"><input class="f-input" type="search" id="viewOnlyTraineeSearch" placeholder="Search trainee name or ID…" oninput="renderViewOnlyTraineeAttendance()" autocomplete="off"><select class="f-input" id="viewOnlyTraineeCourseFilter" onchange="renderViewOnlyTraineeAttendance()"><option value="">All Courses</option></select><select class="f-input" id="viewOnlyTraineeStatusFilter" onchange="renderViewOnlyTraineeAttendance()"><option value="">All Statuses</option><option value="present">Present</option><option value="late">Late</option><option value="absent">Absent</option><option value="leave">Leave</option><option value="osd">OSD</option><option value="medical_rest">Medical Rest</option><option value="long_weekend">Long Weekend</option><option value="not_marked">Not Marked</option></select></div>
+      <div class="tbl-wrap"><table><thead><tr><th>Employee ID</th><th>Trainee Name</th><th>Course</th><th>Platoon</th><th>Shift</th><th>Check In</th><th>Check Out</th><th>Status</th></tr></thead><tbody id="viewOnlyTraineeAttendanceTbody"><tr><td colspan="8">Loading previous-day trainee attendance…</td></tr></tbody></table></div>
+    </div>
+  </div><!-- /viewOnlyTraineeDashboard -->
 </div>
 </div>
 
@@ -1140,7 +1228,13 @@
 <div class="modal-overlay" id="viewOnlyDetailModal" onclick="if(event.target===this)closeViewOnlyDetail()">
   <div class="modal vo-detail-modal" role="dialog" aria-modal="true" aria-labelledby="viewOnlyDetailTitle">
     <div class="modal-hdr"><div><div class="modal-title" id="viewOnlyDetailTitle">Attendance Details</div><div class="access-help" id="viewOnlyDetailMeta"></div></div><button class="close-btn" type="button" onclick="closeViewOnlyDetail()" aria-label="Close">×</button></div>
-    <div class="modal-body"><div class="tbl-wrap"><table><thead><tr><th>Employee ID</th><th>Employee Name</th><th>Branch</th><th>Shift</th><th>Check In</th><th>Check Out</th><th>Status</th></tr></thead><tbody id="viewOnlyDetailTbody"></tbody></table></div></div>
+    <div class="modal-body"><div class="tbl-wrap"><table><thead><tr><th>Employee ID</th><th>Employee Name</th><th>Branch</th><th>Category</th><th>Shift</th><th>Check In</th><th>Check Out</th><th>Status</th></tr></thead><tbody id="viewOnlyDetailTbody"></tbody></table></div></div>
+  </div>
+</div>
+<div class="modal-overlay" id="dashboardChartDetailModal" onclick="if(event.target===this)closeDashboardChartDetails()">
+  <div class="modal vo-detail-modal" role="dialog" aria-modal="true" aria-labelledby="dashboardChartDetailTitle">
+    <div class="modal-hdr"><div><div class="modal-title" id="dashboardChartDetailTitle">Attendance Details</div><div class="access-help" id="dashboardChartDetailMeta"></div></div><button class="close-btn" type="button" onclick="closeDashboardChartDetails()" aria-label="Close">×</button></div>
+    <div class="modal-body"><div class="tbl-wrap"><table><thead id="dashboardChartDetailHead"></thead><tbody id="dashboardChartDetailBody"></tbody></table></div></div>
   </div>
 </div>
 
@@ -1338,7 +1432,7 @@
 <div id="apActionDialog" role="dialog" aria-modal="true" aria-labelledby="apDialogTitle"><div class="ap-dialog-box"><h3 id="apDialogTitle" style="font-size:17px;margin-bottom:10px">Confirm action</h3><div id="apDialogMessage" style="font-size:13px"></div><div id="apDialogInputWrap" style="display:none"><input id="apDialogInput" type="text" autocomplete="off"></div><div class="ap-dialog-actions"><button type="button" id="apDialogCancel" class="btn btn-outline">Cancel</button><button type="button" id="apDialogOK" class="btn btn-primary">Continue</button></div></div></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="/src/js/attendpro-app.js?v=2026-12-01-viewonly-analytics-v1"></script>
+<script src="/src/js/attendpro-app.js?v=2026-12-01-branch-trainee-analytics-v2"></script>
 
 <script src="/src/js/public-landing.js?v=2026-11-26-ptc-frontend-refresh-v6"></script>
 

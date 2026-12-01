@@ -95,7 +95,7 @@ def test_redis_monitor_defines_cloud_enabled_before_rendering_details():
     assert 'const cloudIsEnabled=monitorBool(cloud.enabled);' in monitor
     assert 'cloudEnabled?' not in monitor
     assert 'Promise.allSettled' in JS
-    assert 'window.ATTENDPRO_BUILD = "2026-12-01-viewonly-analytics-v1"' in JS
+    assert 'window.ATTENDPRO_BUILD = "2026-12-01-branch-trainee-analytics-v2"' in JS
 
 
 def test_view_only_dashboard_has_clickable_read_only_analytics_and_branch_labels():
@@ -114,3 +114,16 @@ def test_view_only_dashboard_has_clickable_read_only_analytics_and_branch_labels
     assert "String(e.dept||'').toLowerCase().includes(search)" in JS
     assert 'Branch-wise Attendance' in HTML
     assert 'Department-wise Attendance' not in HTML
+
+
+def test_staff_trainee_branch_and_view_only_dashboard_visual_contract():
+    root=Path(__file__).resolve().parents[1]
+    html=(root/'frontend'/'index.html').read_text(encoding='utf-8')
+    js=(root/'frontend'/'src'/'js'/'attendpro-app.js').read_text(encoding='utf-8')
+    for marker in ('staffBranchDonutGrid','staffCategoryDonutGrid','staffRankStrength',
+                   'ptsCourseDonutGrid','viewOnlyTraineeDashboard','viewOnlyTraineeCourseDonuts',
+                   'viewOnlyBranchDonutGrid','dashboardChartDetailModal'):
+        assert marker in html
+    for marker in ('renderDashboardDonutCards','renderStaffDashboardAnalytics',
+                   'loadViewOnlyTraineeDashboard','openDashboardChartDetails','removePtsDemoCourse'):
+        assert marker in js

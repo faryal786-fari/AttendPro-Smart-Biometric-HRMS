@@ -1,4 +1,4 @@
-window.ATTENDPRO_BUILD = "2026-12-01-viewonly-analytics-v1";
+window.ATTENDPRO_BUILD = "2026-12-01-branch-trainee-analytics-v2";
 
 const apEnglishText = new Map([
  ['Could not load settings:','Could not load settings:'],['Could not save settings:','Could not save settings:'],
@@ -159,6 +159,7 @@ let realRefreshTimer = null;
 let realLoading = false;
 let currentDataDate = '';
 let currentDashboard = null;
+let currentPtsDashboardData = null;
 let recentPunches = [];
 let currentSettings = {};
 let userSelectedDate = false;
@@ -217,6 +218,9 @@ function titleStatus(v) {
   if (s==='on leave') return 'On Leave';
   if (s==='early' || s==='early arrival') return 'Early Arrival';
   if (s==='missing check-in') return 'Missing Check-in';
+  if (s==='shift duty' || s==='duty' || s==='on duty') return 'Shift Duty';
+  if (s==='duty rest') return 'Duty Rest';
+  if (s==='osd') return 'OSD';
   return 'Not Checked In';
 }
 function mapEmployee(e,i) {
@@ -274,7 +278,8 @@ function updateKpis(metrics, depts) {
   const vals={kpiTotal:metrics.total??employees.length,kpiPresent:metrics.present??0,kpiAbsent:metrics.absent??0,kpiLate:metrics.late??0,
     kpiEarly:metrics.early_arrival??early,kpiLeave:metrics.on_leave??0,kpiMissingIn:metrics.missing_check_in??0,
     kpiMissingOut:metrics.missing_check_out??missingOut,kpiOsd:metrics.osd??0,
-    kpiOsdPermanent:metrics.osd_permanent??0,kpiMedicalLeave:metrics.medical_leave??0};
+    kpiOsdPermanent:metrics.osd_permanent??0,kpiMedicalLeave:metrics.medical_leave??0,
+    kpiShiftDuty:metrics.shift_duty??0,kpiDutyRest:metrics.duty_rest??0};
   Object.entries(vals).forEach(([id,val])=>{const el=document.getElementById(id);if(el)el.textContent=val;});
   const cards=document.querySelectorAll('#screen-dashboard .kpi-card .kpi-sub');
   const total=Number(metrics.total||0), present=Number(metrics.present||0), absent=Number(metrics.absent||0);
@@ -375,10 +380,118 @@ async function loadStaffDashboardFilters(){
   const liveDate=document.getElementById('liveDate');if(liveDate)liveDate.value=selected;
   await loadRealData(true);
 }
-let viewOnlyPayload=null,viewOnlyRows=[],viewOnlyPage=1;
+const STAFF_DONUT_SEGMENTS=[
+  ['present','Present','#10b981'],['absent','Absent','#ef4444'],['on_leave','Leave','#0ea5e9'],
+  ['duty_rest','Duty Rest','#64748b'],['osd','OSD','#7c3aed'],['shift_duty','Shift Duty','#22c55e'],['unknown','Not Processed','#cbd5e1']
+];
+const TRAINEE_DONUT_SEGMENTS=[
+  ['present','Present','#10b981'],['absent','Absent','#ef4444'],['leave','Leave','#0ea5e9'],
+  ['osd','OSD','#7c3aed'],['medical_rest','Medical Rest','#f59e0b'],['long_weekend','Long Weekend','#64748b'],['not_marked','Not Marked','#cbd5e1']
+];
+function dashboardDonutGradient(row,segments){
+  const total=Math.max(0,Number(row.total)||0);if(!total)return 'conic-gradient(#e8edf3 0 100%)';
+  let offset=0;const stops=[];
+  for(const [key,label,color] of segments){const count=Math.max(0,Number(row[key])||0);if(!count)continue;const start=offset/total*100;offset+=count;const end=Math.min(100,offset/total*100);stops.push(`${color} ${start}% ${end}%`);}
+  if(offset<total)stops.push(`#e8edf3 ${offset/total*100}% 100%`);
+  return `conic-gradient(${stops.join(',')})`;
+}
+function renderDashboardDonutCards(containerId,groups,personType,groupKind,segments){
+  const box=document.getElementById(containerId);if(!box)return;
+  const rows=Array.isArray(groups)?groups:[];
+  box.innerHTML=rows.length?rows.map(row=>{
+    const label=row[groupKind]||row.course||'Unassigned';
+    const legend=segments.filter(([key])=>Number(row[key])>0).map(([key,title,color])=>
+      `<button type="button" class="pts-donut-legend-item" data-person-type="${personType}" data-group-kind="${groupKind}" data-group-value="${escapeHtml(label)}" data-status="${key}" onclick="openDashboardChartDetailsFromElement(this)"><span class="pts-donut-dot" style="background:${color}"></span><span>${title}</span><strong>${Number(row[key]).toLocaleString('en-US')}</strong></button>`).join('');
+    return `<article class="pts-donut-card"><div class="pts-donut-card-title">${escapeHtml(label)}</div><div class="pts-donut-card-body"><div class="pts-donut-ring" role="button" tabindex="0" aria-label="View ${escapeHtml(label)} attendance details" data-person-type="${personType}" data-group-kind="${groupKind}" data-group-value="${escapeHtml(label)}" onclick="openDashboardChartDetailsFromElement(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardChartDetailsFromElement(this)}" style="background:${dashboardDonutGradient(row,segments)}"><span>${Number(row.total||0).toLocaleString('en-US')}</span></div><div class="pts-donut-legend">${legend||'<span class="access-help">No attendance statuses recorded.</span>'}</div></div></article>`;
+  }).join(''):'<div class="access-help">No records are available for this selection.</div>';
+}
+function renderRankStrength(containerId,groups){
+  const box=document.getElementById(containerId);if(!box)return;
+  const rows=(groups||[]).slice().sort((a,b)=>(Number(b.total)||0)-(Number(a.total)||0));
+  const max=Math.max(1,...rows.map(x=>Number(x.total)||0));
+  box.innerHTML=rows.length?rows.map(x=>`<button type="button" class="pts-rank-row" data-person-type="staff" data-group-kind="category" data-group-value="${escapeHtml(x.category||x.rank||'Unassigned')}" onclick="openDashboardChartDetailsFromElement(this)"><span><strong>${escapeHtml(x.category||x.rank||'Unassigned')}</strong><small>${Number(x.total||0).toLocaleString('en-US')} staff</small></span><i><b style="width:${(Number(x.total)||0)/max*100}%"></b></i><em>${Number(x.total||0).toLocaleString('en-US')}</em></button>`).join(''):'<div class="access-help">No rank/category data is available.</div>';
+}
+function renderStaffStatement(containerId,groups){
+  const body=document.getElementById(containerId);if(!body)return;
+  const rows=groups||[];
+  body.innerHTML=rows.length?rows.map((x,i)=>`<tr class="vo-click-row" role="button" tabindex="0" data-person-type="staff" data-group-kind="category" data-group-value="${escapeHtml(x.category||'Unassigned')}" onclick="openDashboardChartDetailsFromElement(this)"><td>${i+1}</td><td><strong>${escapeHtml(x.category||'Unassigned')}</strong></td><td>${Number(x.total||0)}</td><td class="pts-positive">${Number(x.present||0)}</td><td class="pts-negative">${Number(x.absent||0)}</td><td>${Number(x.on_leave||0)}</td><td>${Number(x.duty_rest||0)}</td><td>${Number(x.osd||0)}</td><td>${Number(x.shift_duty||0)}</td><td>${Number(x.unknown||0)}</td></tr>`).join(''):'<tr><td colspan="10">No category attendance data is available.</td></tr>';
+}
+function renderStaffDashboardAnalytics(){
+  const categories=currentDashboard?.category_summary||[];
+  const branches=currentDashboard?.branch_summary||currentDashboard?.departments||[];
+  renderRankStrength('staffRankStrength',currentDashboard?.rank_summary||categories.map(x=>({rank:x.category,total:x.total})));
+  renderDashboardDonutCards('staffBranchDonutGrid',branches,'staff','branch',STAFF_DONUT_SEGMENTS);
+  renderDashboardDonutCards('staffCategoryDonutGrid',categories,'staff','category',STAFF_DONUT_SEGMENTS);
+  renderStaffStatement('staffCategoryStatementTbody',categories);
+}
+function renderViewOnlyStaffAnalytics(){
+  const categories=viewOnlyPayload?.category_summary||[],branches=viewOnlyPayload?.branch_summary||[];
+  renderRankStrength('viewOnlyRankStrength',viewOnlyPayload?.rank_summary||categories.map(x=>({rank:x.category,total:x.total})));
+  renderDashboardDonutCards('viewOnlyBranchDonutGrid',branches,'staff','branch',STAFF_DONUT_SEGMENTS);
+  renderDashboardDonutCards('viewOnlyCategoryDonutGrid',categories,'staff','category',STAFF_DONUT_SEGMENTS);
+  renderStaffStatement('viewOnlyCategoryStatementTbody',categories);
+  const branchBody=document.getElementById('viewOnlyBranchStatementTbody');
+  if(branchBody)branchBody.innerHTML=branches.length?branches.map((x,i)=>`<tr class="vo-click-row" data-person-type="staff" data-group-kind="branch" data-group-value="${escapeHtml(x.branch||'Unassigned')}" onclick="openDashboardChartDetailsFromElement(this)"><td><strong>${escapeHtml(x.branch||'Unassigned')}</strong></td><td>${Number(x.total||0)}</td><td class="pts-positive">${Number(x.present||0)}</td><td class="pts-negative">${Number(x.absent||0)}</td><td>${Number(x.on_leave||0)}</td><td>${Number(x.duty_rest||0)}</td><td>${Number(x.osd||0)}</td><td>${Number(x.shift_duty||0)}</td><td>${Number(x.unknown||0)}</td></tr>`).join(''):'<tr><td colspan="9">No branch attendance data is available.</td></tr>';
+}
+function dashboardStatusKey(value){return String(value||'').trim().toLowerCase().replaceAll(' ','_').replaceAll('-','_');}
+function openDashboardChartDetailsFromElement(el){
+  if(!el)return;
+  openDashboardChartDetails(el.dataset.personType||'staff',el.dataset.groupKind||'all',el.dataset.groupValue||'',el.dataset.status||'');
+}
+function openDashboardChartDetails(personType='staff',groupKind='all',groupValue='',status=''){
+  let rows=[],title='',date='';
+  if(personType==='trainee'){
+    const payload=currentUser?.role==='view_only'?viewOnlyTraineePayload:currentPtsDashboardData;
+    rows=status==='repatriated'?(payload?.repatriated_rows||[]):(groupKind==='all'&&!status?[...(payload?.attendance_rows||[]),...(payload?.repatriated_rows||[])]: (payload?.attendance_rows||[]));
+    date=payload?.date||'';
+    if(groupKind==='course')rows=rows.filter(r=>String(r.course_name||'Unassigned')===String(groupValue));
+    if(status&&status!=='repatriated')rows=rows.filter(r=>{
+      const key=dashboardStatusKey(r.status);return status==='present'?['present','late','early_arrival'].includes(key):status==='leave'?['leave','outdoor_leave','medical_rest','long_weekend'].includes(key):key===status;
+    });
+    title=groupKind==='course'?`Course: ${groupValue}`:status?`Trainees — ${status.replaceAll('_',' ')}`:'All Trainees';
+    const head=document.getElementById('dashboardChartDetailHead');
+    if(head)head.innerHTML='<tr><th>Employee ID</th><th>Trainee Name</th><th>Course</th><th>Platoon</th><th>Shift</th><th>Check In</th><th>Check Out</th><th>Status</th></tr>';
+    const body=document.getElementById('dashboardChartDetailBody');
+    if(body)body.innerHTML=rows.length?rows.map(r=>`<tr><td>${escapeHtml(r.employee_no||'—')}</td><td><strong>${escapeHtml(r.name||'')}</strong></td><td>${escapeHtml(r.course_name||'—')}</td><td>${escapeHtml(r.platoon||'—')}</td><td>${escapeHtml(r.shift||'—')}</td><td>${escapeHtml(r.check_in||'—')}</td><td>${escapeHtml(r.check_out||'—')}</td><td>${ptsStatusBadge(r.status)}</td></tr>`).join(''):'<tr><td colspan="8">No trainee records match this selection.</td></tr>';
+  }else{
+    rows=currentUser?.role==='view_only'?viewOnlyRows:liveData;
+    date=currentUser?.role==='view_only'?viewOnlyPayload?.date:currentDashboard?.date;
+    if(groupKind==='branch')rows=rows.filter(r=>String(r.branch||r.department||r.dept||'Unassigned')===String(groupValue));
+    if(groupKind==='category'||groupKind==='rank')rows=rows.filter(r=>String(r.category||r.designation||'Staff')===String(groupValue));
+    if(status)rows=rows.filter(r=>{
+      const key=dashboardStatusKey(r.status),source=String(r.source||'').toLowerCase();
+      if(status==='osd')return key==='osd'||!!r.is_osd||source.includes('approved_osd');
+      if(status==='duty_rest')return key==='duty_rest'||!!r.is_duty_rest||source.includes('approved_duty_rest');
+      if(status==='present')return ['present','late','early_arrival'].includes(key)&&!source.includes('approved_osd');
+      if(status==='unknown')return ['unknown','not_checked_in','missing_check_in'].includes(key);
+      return status==='on_leave'?['on_leave','leave'].includes(key):key===status;
+    });
+    title=groupKind==='branch'?`Branch: ${groupValue}`:groupKind==='category'||groupKind==='rank'?`Category: ${groupValue}`:status?`Staff — ${status.replaceAll('_',' ')}`:'All Staff';
+    const head=document.getElementById('dashboardChartDetailHead');
+    if(head)head.innerHTML='<tr><th>Employee ID</th><th>Employee Name</th><th>Branch</th><th>Category</th><th>Shift</th><th>Check In</th><th>Check Out</th><th>Status</th></tr>';
+    const body=document.getElementById('dashboardChartDetailBody');
+    if(body)body.innerHTML=rows.length?rows.map(r=>`<tr><td>${escapeHtml(r.employee_no||r.id||'—')}</td><td><strong>${escapeHtml(r.name||'')}</strong></td><td>${escapeHtml(r.branch||r.department||r.dept||'Unassigned')}</td><td>${escapeHtml(r.category||r.designation||'Staff')}</td><td>${escapeHtml(r.shift||'—')}</td><td>${escapeHtml(r.clock_in||r.cin||'—')}</td><td>${escapeHtml(r.clock_out||r.cout||'—')}</td><td>${statusBadge(r.status==='on_leave'?'On Leave':r.status==='not_checked_in'?'Not Checked In':titleStatus(r.status))}</td></tr>`).join(''):'<tr><td colspan="8">No staff records match this selection.</td></tr>';
+  }
+  const titleEl=document.getElementById('dashboardChartDetailTitle');if(titleEl)titleEl.textContent=title;
+  const meta=document.getElementById('dashboardChartDetailMeta');if(meta)meta.textContent=`${personType==='trainee'?'Trainee':'Staff'} · ${date||'Selected date'} · ${rows.length.toLocaleString('en-US')} records · Read only`;
+  document.getElementById('dashboardChartDetailModal')?.classList.add('open');
+}
+function closeDashboardChartDetails(){document.getElementById('dashboardChartDetailModal')?.classList.remove('open');}
+let viewOnlyPayload=null,viewOnlyRows=[],viewOnlyPage=1,viewOnlyTraineePayload=null,viewOnlyTraineeRows=[],viewOnlyDashboardMode='trainee';
+function setViewOnlyDashboardMode(mode){
+  viewOnlyDashboardMode=mode==='staff'?'staff':'trainee';
+  const staff=viewOnlyDashboardMode==='staff';
+  const staffPanel=document.getElementById('viewOnlyStaffDashboard'),traineePanel=document.getElementById('viewOnlyTraineeDashboard');
+  if(staffPanel)staffPanel.style.display=staff?'block':'none';
+  if(traineePanel)traineePanel.style.display=staff?'none':'block';
+  const staffTab=document.getElementById('viewOnlyModeStaff'),traineeTab=document.getElementById('viewOnlyModeTrainee');
+  if(staffTab){staffTab.classList.toggle('active',staff);staffTab.setAttribute('aria-selected',String(staff));}
+  if(traineeTab){traineeTab.classList.toggle('active',!staff);traineeTab.setAttribute('aria-selected',String(!staff));}
+  if(!staff)loadViewOnlyTraineeDashboard();
+}
 function viewOnlyStatusText(value){
   const key=String(value||'not_checked_in').toLowerCase();
-  return ({present:'Present',late:'Late',early_arrival:'Early Arrival',absent:'Absent',on_leave:'On Leave',not_checked_in:'Not Checked In'})[key]||titleStatus(key);
+  return ({present:'Present',late:'Late',early_arrival:'Early Arrival',absent:'Absent',on_leave:'On Leave',osd:'OSD',duty_rest:'Duty Rest',shift_duty:'Shift Duty',not_checked_in:'Not Checked In'})[key]||titleStatus(key);
 }
 function viewOnlyRowMatches(row,kind,value){
   const status=String(row.status||'not_checked_in').toLowerCase();
@@ -388,25 +501,27 @@ function viewOnlyRowMatches(row,kind,value){
   if(kind==='shift')return String(row.shift||'Unassigned')===String(value);
   if(kind==='hour'){const match=String(row.clock_in||'').match(/(?:^|[ T])(\d{1,2}):[0-5]\d/);return !!match&&match[1].padStart(2,'0')===String(value);}
   if(kind==='metric'){
-    if(value==='present')return ['present','late','early_arrival'].includes(status);
+    if(value==='present')return ['present','late','early_arrival','osd'].includes(status);
     if(value==='absent')return status==='absent';
     if(value==='late')return status==='late';
     if(value==='on_leave')return status==='on_leave';
     if(value==='osd')return !!row.is_osd;
     if(value==='osd_permanent')return !!row.is_osd_permanent;
     if(value==='medical_leave')return !!row.is_medical_leave;
+    if(value==='shift_duty')return status==='shift_duty';
+    if(value==='duty_rest')return status==='duty_rest';
   }
   return false;
 }
 function openViewOnlyDetail(kind='all',value=''){
   if(currentUser?.role!=='view_only')return;
   const rows=viewOnlyRows.filter(row=>viewOnlyRowMatches(row,kind,value));
-  const labels={all:'All Active Staff',total:'All Active Staff',present:'Present Staff',absent:'Absent Staff',late:'Late Arrivals',on_leave:'Staff on Leave',osd:'Staff on OSD',osd_permanent:'Staff on Permanent OSD',medical_leave:'Medical Leave'};
+  const labels={all:'All Active Staff',total:'All Active Staff',present:'Present Staff',absent:'Absent Staff',late:'Late Arrivals',on_leave:'Staff on Leave',osd:'Staff on OSD',osd_permanent:'Staff on Permanent OSD',medical_leave:'Medical Leave',shift_duty:'Shift Duty Staff',duty_rest:'Staff on Duty Rest'};
   let title=kind==='branch'?`Branch: ${value}`:kind==='shift'?`Shift: ${value}`:kind==='hour'?`Check-ins at ${value}:00`:kind==='status'?viewOnlyStatusText(value):labels[value]||'Attendance Details';
   const titleEl=document.getElementById('viewOnlyDetailTitle');if(titleEl)titleEl.textContent=title;
   const meta=document.getElementById('viewOnlyDetailMeta');if(meta)meta.textContent=`Previous day: ${viewOnlyPayload?.date||'—'} · ${rows.length.toLocaleString()} staff`;
   const tbody=document.getElementById('viewOnlyDetailTbody');
-  if(tbody)tbody.innerHTML=rows.length?rows.map(r=>`<tr><td>${escapeHtml(r.employee_no||r.employee_id||'—')}</td><td><strong>${escapeHtml(r.name||'')}</strong></td><td>${escapeHtml(r.branch||r.department||'Unassigned')}</td><td>${escapeHtml(r.shift||'—')}</td><td>${escapeHtml(showTime(r.clock_in))}</td><td>${escapeHtml(showTime(r.clock_out))}</td><td>${statusBadge(viewOnlyStatusText(r.status))}</td></tr>`).join(''):'<tr><td colspan="7" class="access-help">No staff records match this selection.</td></tr>';
+  if(tbody)tbody.innerHTML=rows.length?rows.map(r=>`<tr><td>${escapeHtml(r.employee_no||r.employee_id||'—')}</td><td><strong>${escapeHtml(r.name||'')}</strong></td><td>${escapeHtml(r.branch||r.department||'Unassigned')}</td><td>${escapeHtml(r.category||r.designation||'Staff')}</td><td>${escapeHtml(r.shift||'—')}</td><td>${escapeHtml(showTime(r.clock_in))}</td><td>${escapeHtml(showTime(r.clock_out))}</td><td>${statusBadge(viewOnlyStatusText(r.status))}</td></tr>`).join(''):'<tr><td colspan="8" class="access-help">No staff records match this selection.</td></tr>';
   document.getElementById('viewOnlyDetailModal')?.classList.add('open');
 }
 function closeViewOnlyDetail(){document.getElementById('viewOnlyDetailModal')?.classList.remove('open');}
@@ -416,7 +531,7 @@ function openViewOnlyEmployeeDetail(employeeId){
   const title=document.getElementById('viewOnlyDetailTitle');if(title)title.textContent=displayEmployeeName(row.name)||'Employee Attendance';
   const meta=document.getElementById('viewOnlyDetailMeta');if(meta)meta.textContent=`Employee ID: ${row.employee_no||row.employee_id||'—'} · Previous day: ${viewOnlyPayload?.date||'—'}`;
   const body=document.getElementById('viewOnlyDetailTbody');
-  if(body)body.innerHTML=`<tr><td>${escapeHtml(row.employee_no||row.employee_id||'—')}</td><td><strong>${escapeHtml(row.name||'')}</strong></td><td>${escapeHtml(row.branch||row.department||'Unassigned')}</td><td>${escapeHtml(row.shift||'—')}</td><td>${escapeHtml(showTime(row.clock_in))}</td><td>${escapeHtml(showTime(row.clock_out))}</td><td>${statusBadge(viewOnlyStatusText(row.status))}</td></tr>`;
+  if(body)body.innerHTML=`<tr><td>${escapeHtml(row.employee_no||row.employee_id||'—')}</td><td><strong>${escapeHtml(row.name||'')}</strong></td><td>${escapeHtml(row.branch||row.department||'Unassigned')}</td><td>${escapeHtml(row.category||row.designation||'Staff')}</td><td>${escapeHtml(row.shift||'—')}</td><td>${escapeHtml(showTime(row.clock_in))}</td><td>${escapeHtml(showTime(row.clock_out))}</td><td>${statusBadge(viewOnlyStatusText(row.status))}</td></tr>`;
   document.getElementById('viewOnlyDetailModal')?.classList.add('open');
 }
 function renderViewOnlyAttendance(){
@@ -426,7 +541,8 @@ function renderViewOnlyAttendance(){
   const rows=viewOnlyRows.filter(r=>{
     const name=String(r.name||'').toLowerCase(),id=String(r.employee_no||r.employee_id||'').toLowerCase();
     const branchName=String(r.branch||r.department||'Unassigned');
-    if(search&&!name.includes(search)&&!id.includes(search)&&!branchName.toLowerCase().includes(search))return false;
+    const category=String(r.category||r.designation||'Staff').toLowerCase();
+    if(search&&!name.includes(search)&&!id.includes(search)&&!branchName.toLowerCase().includes(search)&&!category.includes(search))return false;
     if(branch&&branchName!==branch)return false;
     if(status&&String(r.status||'not_checked_in')!==status)return false;
     return true;
@@ -435,14 +551,15 @@ function renderViewOnlyAttendance(){
   const perPage=15,pages=Math.ceil(rows.length/perPage)||1;if(viewOnlyPage>pages)viewOnlyPage=1;
   const shown=rows.slice((viewOnlyPage-1)*perPage,viewOnlyPage*perPage);
   const tbody=document.getElementById('viewOnlyAttendanceTbody');
-  if(tbody)tbody.innerHTML=shown.length?shown.map(r=>`<tr class="vo-click-row" onclick="openViewOnlyEmployeeDetail(${Number(r.employee_id)||0})"><td class="vo-id">${escapeHtml(r.employee_no||'—')}</td><td><strong>${escapeHtml(displayEmployeeName(r.name)||'')}</strong></td><td>${escapeHtml(r.branch||r.department||'Unassigned')}</td><td>${escapeHtml(r.shift||'—')}</td><td>${escapeHtml(showTime(r.clock_in))}</td><td>${escapeHtml(showTime(r.clock_out))}</td><td>${statusBadge(viewOnlyStatusText(r.status))}</td></tr>`).join(''):'<tr><td colspan="7" class="access-help">No staff records match these filters.</td></tr>';
+  if(tbody)tbody.innerHTML=shown.length?shown.map(r=>`<tr class="vo-click-row" onclick="openViewOnlyEmployeeDetail(${Number(r.employee_id)||0})"><td class="vo-id">${escapeHtml(r.employee_no||'—')}</td><td><strong>${escapeHtml(displayEmployeeName(r.name)||'')}</strong></td><td>${escapeHtml(r.branch||r.department||'Unassigned')}</td><td>${escapeHtml(r.category||r.designation||'Staff')}</td><td>${escapeHtml(r.shift||'—')}</td><td>${escapeHtml(showTime(r.clock_in))}</td><td>${escapeHtml(showTime(r.clock_out))}</td><td>${statusBadge(viewOnlyStatusText(r.status))}</td></tr>`).join(''):'<tr><td colspan="8" class="access-help">No staff records match these filters.</td></tr>';
   renderPag('viewOnlyAttendancePagination',viewOnlyPage,pages,rows.length,perPage,page=>{viewOnlyPage=page;renderViewOnlyAttendance();});
 }
 function renderViewOnlyCharts(){
   const rows=viewOnlyRows,total=rows.length||1;
   const statusDefs=[
     ['present','Present','#10b981'],['late','Late','#f59e0b'],['early_arrival','Early Arrival','#0ea5e9'],
-    ['absent','Absent','#ef4444'],['on_leave','On Leave','#8b5cf6'],['not_checked_in','Not Checked In','#94a3b8']
+    ['absent','Absent','#ef4444'],['on_leave','On Leave','#8b5cf6'],['osd','OSD','#7c3aed'],
+    ['duty_rest','Duty Rest','#64748b'],['shift_duty','Shift Duty','#22c55e'],['not_checked_in','Not Checked In','#94a3b8']
   ];
   const counts=statusDefs.map(([key,label,color])=>({key,label,color,count:rows.filter(r=>String(r.status||'not_checked_in')===key).length}));
   const circumference=2*Math.PI*43;let offset=0;
@@ -462,8 +579,8 @@ function renderViewOnlyCharts(){
   const branchBox=document.getElementById('viewOnlyBranchChart');
   const branches=viewOnlyPayload?.branch_summary||[];
   if(branchBox)branchBox.innerHTML=branches.length?branches.map(b=>{
-    const base=Math.max(1,Number(b.total)||0),present=Number(b.present)||0,absent=Number(b.absent)||0,leave=Number(b.on_leave)||0,unknown=Number(b.unknown)||0;
-    return `<button type="button" class="vo-branch-row" onclick="openViewOnlyDetail('branch',this.dataset.branch)" data-branch="${escapeHtml(b.branch)}"><span class="vo-branch-head"><strong>${escapeHtml(b.branch)}</strong><small>${Number(b.total)||0} staff · ${Number(b.attendance_rate)||0}% attendance</small></span><span class="vo-stacked-track"><i class="vo-stack-present" style="width:${present/base*100}%"></i><i class="vo-stack-absent" style="width:${absent/base*100}%"></i><i class="vo-stack-leave" style="width:${leave/base*100}%"></i><i class="vo-stack-unknown" style="width:${unknown/base*100}%"></i></span><span class="vo-branch-legend"><em>Present ${present}</em><em>Absent ${absent}</em><em>Leave ${leave}</em></span></button>`;
+    const base=Math.max(1,Number(b.total)||0),present=Number(b.present)||0,absent=Number(b.absent)||0,leave=Number(b.on_leave)||0,osd=Number(b.osd)||0,dutyRest=Number(b.duty_rest)||0,shiftDuty=Number(b.shift_duty)||0,unknown=Number(b.unknown)||0;
+    return `<button type="button" class="vo-branch-row" onclick="openViewOnlyDetail('branch',this.dataset.branch)" data-branch="${escapeHtml(b.branch)}"><span class="vo-branch-head"><strong>${escapeHtml(b.branch)}</strong><small>${Number(b.total)||0} staff · ${Number(b.attendance_rate)||0}% attendance</small></span><span class="vo-stacked-track"><i class="vo-stack-present" style="width:${present/base*100}%"></i><i class="vo-stack-absent" style="width:${absent/base*100}%"></i><i class="vo-stack-leave" style="width:${leave/base*100}%"></i><i class="vo-stack-osd" style="width:${osd/base*100}%"></i><i class="vo-stack-duty-rest" style="width:${dutyRest/base*100}%"></i><i class="vo-stack-shift-duty" style="width:${shiftDuty/base*100}%"></i><i class="vo-stack-unknown" style="width:${unknown/base*100}%"></i></span><span class="vo-branch-legend"><em>Present ${present}</em><em>Absent ${absent}</em><em>Leave ${leave}</em><em>OSD ${osd}</em><em>Duty Rest ${dutyRest}</em><em>Shift Duty ${shiftDuty}</em></span></button>`;
   }).join(''):'<div class="access-help">No branch attendance data is available.</div>';
 
   const shiftBox=document.getElementById('viewOnlyShiftChart'),shifts=viewOnlyPayload?.shift_summary||[];
@@ -486,16 +603,70 @@ async function loadViewOnlyDashboard(){
   put('viewOnlyTotalStaff',m.total_staff);put('viewOnlyOsd',m.osd);
   put('viewOnlyOsdPermanent',m.osd_permanent);put('viewOnlyMedicalLeave',m.medical_leave);
   put('viewOnlyPresent',am.present);put('viewOnlyAbsent',am.absent);put('viewOnlyLate',am.late);put('viewOnlyOnLeave',am.on_leave);
+  put('viewOnlyShiftDuty',am.shift_duty);put('viewOnlyDutyRest',am.duty_rest);
   const dateLabel=document.getElementById('viewOnlyDateLabel');if(dateLabel)dateLabel.textContent=`Previous day: ${data.date||'—'}`;
   const badge=document.querySelector('.demo-badge');if(badge){badge.textContent=`Previous-day attendance only · ${data.date||''}`;badge.style.background='#e0f2fe';badge.style.borderColor='#bae6fd';badge.style.color='#075985';}
   const dashDate=document.getElementById('dashDate');if(dashDate)dashDate.textContent=data.date||'Previous Day';
   const pageSub=document.querySelector('#screen-dashboard .page-sub');if(pageSub)pageSub.innerHTML=`Previous-day attendance — <strong>${escapeHtml(data.date||'')}</strong>`;
   const branchFilter=document.getElementById('viewOnlyBranchFilter');
   if(branchFilter){const prior=branchFilter.value;const branches=[...new Set(viewOnlyRows.map(r=>r.branch||r.department||'Unassigned'))].sort((a,b)=>a.localeCompare(b));branchFilter.innerHTML='<option value="">All Branches</option>'+branches.map(b=>`<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`).join('');if(branches.includes(prior))branchFilter.value=prior;}
-  renderViewOnlyCharts();renderViewOnlyAttendance();
+  renderViewOnlyCharts();renderViewOnlyAttendance();renderViewOnlyStaffAnalytics();
+  setViewOnlyDashboardMode(viewOnlyDashboardMode);
   const announcements=document.getElementById('viewOnlyAnnouncements');
   if(announcements){const items=data.announcements||[];announcements.innerHTML=items.length?items.map(a=>`<article class="view-announcement"><strong>${escapeHtml(a.title||'Leave announcement')}</strong><div>${escapeHtml(a.message||'')}</div><small>${escapeHtml(a.start_date||'')} — ${escapeHtml(a.end_date||'')}</small></article>`).join(''):'<div class="access-help">No current leave announcements.</div>';}
 }
+function renderViewOnlyTraineeAttendance(){
+  const search=String(document.getElementById('viewOnlyTraineeSearch')?.value||'').trim().toLowerCase();
+  const course=document.getElementById('viewOnlyTraineeCourseFilter')?.value||'';
+  const status=document.getElementById('viewOnlyTraineeStatusFilter')?.value||'';
+  const rows=viewOnlyTraineeRows.filter(r=>{
+    const name=String(r.name||'').toLowerCase(),id=String(r.employee_no||'').toLowerCase();
+    if(search&&!name.includes(search)&&!id.includes(search))return false;
+    if(course&&String(r.course_name||'')!==course)return false;
+    if(status&&String(r.status||'not_marked')!==status)return false;
+    return true;
+  });
+  const count=document.getElementById('viewOnlyTraineeAttendanceCount');
+  if(count)count.textContent=`${rows.length.toLocaleString('en-US')} of ${viewOnlyTraineeRows.length.toLocaleString('en-US')} active trainees`;
+  const body=document.getElementById('viewOnlyTraineeAttendanceTbody');
+  if(body)body.innerHTML=rows.length?rows.map(r=>`<tr class="vo-click-row" data-person-type="trainee" data-group-kind="course" data-group-value="${escapeHtml(r.course_name||'Unassigned')}" onclick="openDashboardChartDetails('trainee','course',this.dataset.groupValue)"><td class="vo-id">${escapeHtml(r.employee_no||'—')}</td><td><strong>${escapeHtml(displayEmployeeName(r.name)||'')}</strong></td><td>${escapeHtml(r.course_name||'—')}</td><td>${escapeHtml(r.platoon||'—')}</td><td>${escapeHtml(r.shift||'—')}</td><td>${escapeHtml(r.check_in||'—')}</td><td>${escapeHtml(r.check_out||'—')}</td><td>${ptsStatusBadge(r.status)}</td></tr>`).join(''):'<tr><td colspan="8" class="access-help">No trainee records match these filters.</td></tr>';
+}
+async function loadViewOnlyTraineeDashboard(){
+  if(currentUser?.role!=='view_only'||!viewOnlyPayload?.date)return;
+  const shift=document.getElementById('viewOnlyTraineeShift')?.value||'Morning';
+  const date=viewOnlyPayload.date;
+  const activity=document.getElementById('viewOnlyTraineeActivityTbody');
+  if(activity)activity.innerHTML='<tr><td colspan="5">Loading trainee activity…</td></tr>';
+  try{
+    const data=await apiJSON('/api/pts/dashboard?'+new URLSearchParams({date,shift}).toString());
+    viewOnlyTraineePayload=data;viewOnlyTraineeRows=Array.isArray(data.attendance_rows)?data.attendance_rows:[];
+    const m=data.metrics||{},put=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=Number(value||0).toLocaleString('en-US');};
+    put('viewOnlyTraineeTotal',m.total_enrolled);put('viewOnlyTraineePresent',m.present);put('viewOnlyTraineeAbsent',m.absent);
+    put('viewOnlyTraineeLeave',m.leave);put('viewOnlyTraineeLongWeekend',m.long_weekend);put('viewOnlyTraineeOsd',m.osd);
+    put('viewOnlyTraineeMedical',m.medical_rest);put('viewOnlyTraineeRepatriate',m.repatriate);
+    const dateLabel=document.getElementById('viewOnlyTraineeDateLabel');if(dateLabel)dateLabel.textContent=`Previous day: ${data.date||date} · ${shift} shift`;
+    const courses=[...new Set(viewOnlyTraineeRows.map(r=>String(r.course_name||'Unassigned')))].sort((a,b)=>a.localeCompare(b));
+    const filter=document.getElementById('viewOnlyTraineeCourseFilter');
+    if(filter){const prior=filter.value;filter.innerHTML='<option value="">All Courses</option>'+courses.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');if(courses.includes(prior))filter.value=prior;}
+    const courseRows=data.course_wise||[];
+    renderDashboardDonutCards('viewOnlyTraineeCourseDonuts',courseRows,'trainee','course',TRAINEE_DONUT_SEGMENTS);
+    const courseBody=document.getElementById('viewOnlyTraineeCourseStatementTbody');
+    if(courseBody)courseBody.innerHTML=courseRows.length?courseRows.map((r,i)=>`<tr class="vo-click-row" data-person-type="trainee" data-group-kind="course" data-group-value="${escapeHtml(r.course||'Unassigned')}" onclick="openDashboardChartDetailsFromElement(this)"><td>${i+1}</td><td><strong>${escapeHtml(r.course||'Unassigned')}</strong></td><td>${Number(r.total||0)}</td><td class="pts-positive">${Number(r.present||0)}</td><td class="pts-negative">${Number(r.absent||0)}</td><td>${Number(r.leave||0)}</td><td>${Number(r.osd||0)}</td><td>${Number(r.medical_rest||0)}</td><td>${Number(r.long_weekend||0)}</td><td>${Number(r.not_marked||0)}</td></tr>`).join(''):'<tr><td colspan="10">No course attendance data is available.</td></tr>';
+    const dist=data.status_distribution||{},distBox=document.getElementById('viewOnlyTraineeDistribution');
+    const items=[['Present',(dist.present||0)+(dist.early_arrival||0),'#10b981'],['Late',dist.late||0,'#f59e0b'],['Absent',dist.absent||0,'#ef4444'],['Leave',dist.leave||0,'#0ea5e9'],['OSD',dist.osd||0,'#7c3aed'],['Medical Rest',dist.medical_rest||0,'#f59e0b'],['Long Weekend',dist.long_weekend||0,'#64748b'],['Not Marked',dist.not_marked||0,'#94a3b8']];
+    const total=items.reduce((sum,x)=>sum+Number(x[1]||0),0);
+    if(distBox)distBox.innerHTML=items.map(([label,count,color])=>`<div class="pts-dist-row"><div><span>${label}</span><strong>${Number(count).toLocaleString('en-US')}</strong></div><div class="pts-dist-track"><span style="width:${total?Math.round(Number(count)/total*100):0}%;background:${color}"></span></div></div>`).join('');
+    const distTotal=document.getElementById('viewOnlyTraineeDistributionTotal');if(distTotal)distTotal.textContent=`${total.toLocaleString('en-US')} trainees`;
+    const activityRows=data.live_activity||[];
+    if(activity)activity.innerHTML=activityRows.length?activityRows.map(r=>`<tr><td><strong>${escapeHtml(r.name||'')}</strong><div class="access-help">${escapeHtml(r.employee_no||'')}</div></td><td>${escapeHtml(r.course_name||'—')} / ${escapeHtml(r.platoon||'—')}</td><td>${escapeHtml(r.check_in||'—')}</td><td>${escapeHtml(r.check_out||'—')}</td><td>${ptsStatusBadge(r.status)}</td></tr>`).join(''):'<tr><td colspan="5">No trainee attendance activity recorded for this date and shift.</td></tr>';
+    renderViewOnlyTraineeAttendance();
+  }catch(e){
+    if(activity)activity.innerHTML=`<tr><td colspan="5">${escapeHtml(englishMessage(e.message))}</td></tr>`;
+    const box=document.getElementById('viewOnlyTraineeCourseDonuts');if(box)box.innerHTML=`<div class="access-help">Trainee dashboard unavailable: ${escapeHtml(englishMessage(e.message))}</div>`;
+    console.warn('View Only trainee dashboard:',e.message);
+  }
+}
+
 async function loadRealData(forceDate=false) {
   if(realLoading){if(forceDate)pendingRealReload=true;return;}
   realLoading=true;
@@ -529,13 +700,18 @@ async function loadRealData(forceDate=false) {
     const osdIds=new Set((selectedDash.osd_employee_ids||[]).map(String));
     const osdPermanentIds=new Set((selectedDash.osd_permanent_employee_ids||[]).map(String));
     const medicalIds=new Set((selectedDash.medical_leave_employee_ids||[]).map(String));
+    const dutyRestIds=new Set((selectedDash.duty_rest_employee_ids||[]).map(String));
     liveData.forEach(row=>{
       const id=String(row.dbId);
       if(osdIds.has(id)){
         row.status='Present';row.source=osdPermanentIds.has(id)?'approved_osd_permanent':'approved_osd';
         row.lateStr='OSD';row.cin=row.cin||'—';row.cout=row.cout||'—';
+      }else if(dutyRestIds.has(id)){
+        row.status='Duty Rest';row.source='approved_duty_rest';
       }else if(medicalIds.has(id)){
         row.status='On Leave';row.source='approved_medical_leave';
+      }else if(['shift_duty','duty','on_duty'].includes(String(row.status||'').toLowerCase().replaceAll(' ','_'))){
+        row.status='Shift Duty';
       }
     });
     recentPunches=selectedDash.recent||[];
@@ -640,17 +816,20 @@ async function loadPtsDashboard(){
   if(status)status.textContent='Loading Manawan trainee data…';
   try{
     const data=await apiJSON('/api/pts/dashboard?'+new URLSearchParams({date,shift}).toString());
+    currentPtsDashboardData=data;
     const m=data.metrics||{};
+    const cleanupButton=document.getElementById('ptsRemoveDummyCourseButton');
+    if(cleanupButton)cleanupButton.style.display=(currentUser?.role==='super_admin'&&Number(data.demo_course_count||0)>0)?'inline-flex':'none';
     const values={ptsKpiTotal:m.total_enrolled??0,ptsKpiPresent:m.present??0,ptsKpiAbsent:m.absent??0,ptsKpiLeave:m.leave??0,ptsKpiLongWeekend:m.long_weekend??0,ptsKpiOsd:m.osd??0,ptsKpiMedicalRest:m.medical_rest??0,ptsKpiRepatriate:m.repatriate??0};
     Object.entries(values).forEach(([id,value])=>{const el=document.getElementById(id);if(el)el.textContent=Number(value).toLocaleString('en-US');});
     const rows=Array.isArray(data.course_wise)?data.course_wise:[];
     const body=document.getElementById('ptsCourseWiseTbody');
-    if(body)body.innerHTML=rows.length?rows.map(r=>{
-      const pct=Number(r.total||0)?Math.round(Number(r.present||0)/Number(r.total||0)*100):0;
-      return `<tr><td><strong>${escapeHtml(r.course)}</strong><div class="pts-course-progress"><span style="width:${pct}%"></span></div></td><td>${Number(r.total||0).toLocaleString('en-US')}</td><td style="color:#13a879;font-weight:700">${Number(r.present||0).toLocaleString('en-US')}</td><td style="color:#d83b54;font-weight:700">${Number(r.absent||0).toLocaleString('en-US')}</td></tr>`;
-    }).join(''):'<tr><td colspan="4">No course attendance has been recorded for this shift and date.</td></tr>';
+    renderDashboardDonutCards('ptsCourseDonutGrid',rows,'trainee','course',TRAINEE_DONUT_SEGMENTS);
+    if(body)body.innerHTML=rows.length?rows.map((r,i)=>{
+      return `<tr><td>${i+1}</td><td><strong>${escapeHtml(r.course)}</strong></td><td>${Number(r.total||0).toLocaleString('en-US')}</td><td class="pts-positive">${Number(r.present||0).toLocaleString('en-US')}</td><td class="pts-negative">${Number(r.absent||0).toLocaleString('en-US')}</td><td>${Number(r.leave||0).toLocaleString('en-US')}</td><td>${Number(r.osd||0).toLocaleString('en-US')}</td><td>${Number(r.medical_rest||0).toLocaleString('en-US')}</td><td>${Number(r.long_weekend||0).toLocaleString('en-US')}</td><td>${Number(r.not_marked||0).toLocaleString('en-US')}</td></tr>`;
+    }).join(''):'<tr><td colspan="10">No course attendance has been recorded for this shift and date.</td></tr>';
     const dist=data.status_distribution||{},distBox=document.getElementById('ptsStatusDistribution');
-    const distItems=[['Present',(dist.present||0)+(dist.early_arrival||0),'#13a879'],['Late',dist.late||0,'#d97706'],['Absent',dist.absent||0,'#dc3545'],['Leave',dist.leave||0,'#64748b'],['OSD',dist.osd||0,'#7c3aed'],['Not Marked',dist.not_marked||0,'#94a3b8']];
+    const distItems=[['Present',(dist.present||0)+(dist.early_arrival||0),'#13a879'],['Late',dist.late||0,'#d97706'],['Absent',dist.absent||0,'#dc3545'],['Leave',dist.leave||0,'#0ea5e9'],['OSD',dist.osd||0,'#7c3aed'],['Medical Rest',dist.medical_rest||0,'#f59e0b'],['Long Weekend',dist.long_weekend||0,'#64748b'],['Not Marked',dist.not_marked||0,'#94a3b8']];
     const distTotal=distItems.reduce((sum,x)=>sum+Number(x[1]||0),0);
     if(distBox)distBox.innerHTML=distItems.map(([label,count,color])=>`<div class="pts-dist-row"><div><span>${label}</span><strong>${Number(count).toLocaleString('en-US')}</strong></div><div class="pts-dist-track"><span style="width:${distTotal?Math.round(Number(count)/distTotal*100):0}%;background:${color}"></span></div></div>`).join('');
     const totalEl=document.getElementById('ptsStatusTotal');if(totalEl)totalEl.textContent=`${distTotal} trainees`;
@@ -659,6 +838,16 @@ async function loadPtsDashboard(){
     if(activityBody)activityBody.innerHTML=activity.length?activity.map(r=>`<tr><td><strong>${escapeHtml(r.name||'')}</strong><div class="access-help">${escapeHtml(r.employee_no||'')}</div></td><td>${escapeHtml(r.course_name||'—')} / ${escapeHtml(r.platoon||'—')}</td><td>${escapeHtml(r.check_in||'—')}</td><td>${escapeHtml(r.check_out||'—')}</td><td>${ptsStatusBadge(r.status)}</td></tr>`).join(''):'<tr><td colspan="5">No trainee attendance activity recorded for this date and shift.</td></tr>';
     if(status)status.textContent=data.data_ready?`${m.active_enrolled||0} active trainees · ${m.attendance_records||0} attendance records`:'No Manawan trainee roster imported yet · counts are correctly shown as zero.';
   }catch(e){if(status)status.textContent='Trainee data unavailable: '+englishMessage(e.message);console.warn('PTC trainee dashboard:',e.message);}
+}
+async function removePtsDemoCourse(){
+  if(currentUser?.role!=='super_admin'){notify('Only the Super Admin can remove the accidental demo course.','error');return;}
+  if(!await appConfirm('Remove only the accidental course named “sdsd” (including spacing or hyphen variants) and its linked trainee attendance records? Real courses will not be changed.'))return;
+  try{
+    const result=await apiJSON('/api/pts/admin/remove-demo-course',{method:'POST'});
+    notify(result.message||'Dummy course cleanup completed.','success');
+    currentPtsDashboardData=null;
+    await loadPtsDashboard();
+  }catch(e){notify('Could not remove dummy course: '+englishMessage(e.message),'error');}
 }
 async function loadPtsLiveAttendance(){
   const dateEl=document.getElementById('ptsLiveDate'),shiftEl=document.getElementById('ptsLiveShift');
@@ -688,7 +877,7 @@ function setLiveAttendanceMode(mode){
 }
 function ptsStatusBadge(status){
   const key=String(status||'not_marked').toLowerCase();
-  const labels={present:'Present',late:'Late',early_arrival:'Early Arrival',absent:'Absent',leave:'Leave',outdoor_leave:'Outdoor Leave',medical_rest:'Medical Rest',long_weekend:'Long Weekend',osd:'OSD',not_marked:'Not Marked'};
+  const labels={present:'Present',late:'Late',early_arrival:'Early Arrival',absent:'Absent',leave:'Leave',outdoor_leave:'Outdoor Leave',medical_rest:'Medical Rest',long_weekend:'Long Weekend',osd:'OSD',repatriated:'Repatriated',not_marked:'Not Marked'};
   const cls={present:'b-green',late:'b-amber',early_arrival:'b-green',absent:'b-red',leave:'b-blue',outdoor_leave:'b-blue',medical_rest:'b-purple',long_weekend:'b-gray',osd:'b-violet',not_marked:'b-gray'};
   return `<span class="badge ${cls[key]||'b-gray'}">${labels[key]||escapeHtml(status||'Not Marked')}</span>`;
 }
@@ -1239,7 +1428,7 @@ renderEmployees();
 
 // ── DATA-BACKED UI OVERRIDES ─────────────────────────────────────────────────
 function statusBadge(s){
-  const m={'Present':'b-green','Late':'b-amber','Absent':'b-red','On Leave':'b-purple','Early Arrival':'b-blue','Pending Check-out':'b-gray','Missing Check-in':'b-red','Not Checked In':'b-gray'};
+  const m={'Present':'b-green','Late':'b-amber','Absent':'b-red','On Leave':'b-purple','Early Arrival':'b-blue','Pending Check-out':'b-gray','Missing Check-in':'b-red','Not Checked In':'b-gray','OSD':'b-violet','Duty Rest':'b-gray','Shift Duty':'b-green'};
   return `<span class="badge ${m[s]||'b-gray'}">${escapeHtml(s||'Unknown')}</span>`;
 }
 function buildDashboard(){
@@ -1247,8 +1436,9 @@ function buildDashboard(){
   const selectedRows=liveData.filter(r=>shiftMatchesFront(r.shift,selected));
   const selectedIds=new Set(selectedRows.map(r=>String(r.dbId)));
   const tbody=document.getElementById('deptSummaryBody');
-  if(tbody && currentDashboard?.departments){
-    tbody.innerHTML=currentDashboard.departments.map(d=>`<tr><td>${escapeHtml(d.department||'Unassigned')}</td><td>${d.total||0}</td><td style="color:#10b981;font-weight:600">${d.present||0}</td><td style="color:#ef4444;font-weight:600">${d.absent||0}</td><td style="color:#8b5cf6;font-weight:600">${d.on_leave||0}</td></tr>`).join('')||'<tr><td colspan="5">No branch data</td></tr>';
+  const branchRows=currentDashboard?.branch_summary||currentDashboard?.departments||[];
+  if(tbody){
+    tbody.innerHTML=branchRows.map(d=>`<tr class="vo-click-row" data-person-type="staff" data-group-kind="branch" data-group-value="${escapeHtml(d.branch||d.department||'Unassigned')}" onclick="openDashboardChartDetailsFromElement(this)"><td><strong>${escapeHtml(d.branch||d.department||'Unassigned')}</strong></td><td>${d.total||0}</td><td class="pts-positive">${d.present||0}</td><td class="pts-negative">${d.absent||0}</td><td>${d.on_leave||0}</td><td>${d.duty_rest||0}</td><td>${d.osd||0}</td><td>${d.shift_duty||0}</td><td>${d.unknown||0}</td></tr>`).join('')||'<tr><td colspan="9">No branch data</td></tr>';
   }
   const recent=document.getElementById('recentActivity');
   if(recent){
@@ -1270,6 +1460,7 @@ function buildDashboard(){
     exc.innerHTML=rows.map(({r,label,cls,desc})=>`<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--gray100)"><div style="display:flex;align-items:center;gap:8px">${avEl(r,26)}<div><div style="font-size:12px;font-weight:600">${escapeHtml(r.name)}</div><div style="font-size:11px;color:var(--text3)">${escapeHtml(desc||r.dept)}</div></div></div><span class="badge ${cls}">${label}</span></div>`).join('')||'<div style="color:var(--text3);font-size:12px">No attendance exceptions.</div>';
   }
   updateDonut();
+  renderStaffDashboardAnalytics();
 }
 
 async function renderRecords(){
