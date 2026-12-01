@@ -131,6 +131,48 @@ def test_view_only_is_previous_day_only_and_cannot_open_admin_apis(tmp_path, mon
         assert observer.post("/api/pts/leave-announcements", json={"title":"No","start_date":day,"end_date":day}).status_code == 403
 
 
+
+def test_view_only_dashboard_exposes_previous_day_branch_analytics_only(tmp_path, monkeypatch):
+    mod = _app(tmp_path, monkeypatch)
+    day = mod.yesterday_iso()
+    with mod.connection() as db:
+        db.execute("INSERT INTO employees(id,device_user_id,source_userid,badge_number,name,department,active,designation,shift) VALUES(?,?,?,?,?,?,1,'Officer','Morning')",
+                   (92001, 'vo-1', 'vo-1', 'VO-001', 'View Only Present', 'North Branch'))
+        db.execute("INSERT INTO employees(id,device_user_id,source_userid,badge_number,name,department,active,designation,shift) VALUES(?,?,?,?,?,?,1,'Officer','Evening')",
+                   (92002, 'vo-2', 'vo-2', 'VO-002', 'View Only Late', 'South Branch'))
+        db.execute("INSERT INTO employees(id,device_user_id,source_userid,badge_number,name,department,active,designation,shift) VALUES(?,?,?,?,?,?,1,'Officer','Morning')",
+                   (92003, 'vo-3', 'vo-3', 'VO-003', 'View Only Absent', 'North Branch'))
+        db.execute("INSERT INTO daily(employee_id,work_date,status,clock_in,clock_out,shift,source) VALUES(?,?,?,?,?,?,?)",
+                   (92001, day, 'present', '08:02', '17:00', 'Morning', 'test'))
+        db.execute("INSERT INTO daily(employee_id,work_date,status,clock_in,clock_out,shift,source) VALUES(?,?,?,?,?,?,?)",
+                   (92002, day, 'late', '09:22', '18:00', 'Evening', 'test'))
+        db.execute("INSERT INTO daily(employee_id,work_date,status,clock_in,clock_out,shift,source) VALUES(?,?,?,?,?,?,?)",
+                   (92003, day, 'absent', '', '', 'Morning', 'test'))
+    with mod.connection() as db:
+        db.execute("INSERT INTO app_users(username,display_name,role,password_hash,active) VALUES(?,?,?,?,1)",
+                   ("observer", "Observer", "view_only", mod.hash_password("securepass123")))
+    client = TestClient(mod.app)
+    with client:
+        response = client.post('/api/auth/login', json={"username":"observer", "password":"securepass123"})
+        assert response.status_code == 200, response.text
+        result = client.get('/api/view-only/dashboard')
+        assert result.status_code == 200, result.text
+        payload = result.json()
+        assert payload['date'] == day
+        assert payload['metrics']['total_staff'] == 3
+        assert payload['attendance_metrics']['late'] == 1
+        assert payload['attendance_metrics']['absent'] == 1
+        assert payload['distribution']['present'] == 1
+        assert payload['distribution']['late'] == 1
+        assert payload['distribution']['absent'] == 1
+        assert {x['branch'] for x in payload['branch_summary']} == {'North Branch', 'South Branch'}
+        assert sum(x['total'] for x in payload['branch_summary']) == 3
+        assert {x['shift'] for x in payload['shift_summary']} == {'Morning', 'Evening'}
+        assert payload['checkin_hours'] == [{'hour':'08','count':1},{'hour':'09','count':1}]
+        assert client.get('/api/employees').status_code == 403
+        assert client.get('/api/pts/dashboard').status_code == 403
+        assert client.post('/api/attendance/edit', json={}).status_code in (403, 404, 405)
+
 def test_leave_announcement_and_holiday_management(tmp_path, monkeypatch):
     mod = _app(tmp_path, monkeypatch)
     day = mod.today_iso()

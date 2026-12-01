@@ -489,6 +489,8 @@ def yesterday_iso():
  return (local_now().date()-timedelta(days=1)).isoformat()
 
 def _view_only_dashboard_payload():
+ # View Only remains restricted to the previous local day. The richer visual
+ # dashboard is derived from this same read-only snapshot; no write path is added.
  day=yesterday_iso()
  with connection() as db:
   state=_staff_attendance_overrides(db,day,'')
@@ -500,14 +502,19 @@ def _view_only_dashboard_payload():
   attendance=[]
   for row in raw:
    ident=int(row['id'])
-   if ident in state['osd_ids']: status='present'
+   is_osd=ident in state['osd_ids']
+   is_osd_permanent=ident in state['osd_permanent_ids']
+   is_medical_leave=ident in state['medical_ids']
+   if is_osd: status='present'
    elif ident in state['leave_ids']: status='on_leave'
    else: status=str(row.get('status') or 'not_checked_in').lower()
+   branch=str(row.get('department') or '').strip() or 'Unassigned'
    attendance.append({'employee_id':ident,'employee_no':row.get('badge_number') or '',
-    'name':row.get('name') or 'Unknown','department':row.get('department') or 'Unassigned',
+    'name':row.get('name') or 'Unknown','department':branch,'branch':branch,
     'date':day,'shift':row.get('daily_shift') or row.get('shift') or '—',
     'clock_in':row.get('clock_in') or '','clock_out':row.get('clock_out') or '',
-    'status':status})
+    'status':status,'is_osd':is_osd,'is_osd_permanent':is_osd_permanent,
+    'is_medical_leave':is_medical_leave})
  try:
   announcement_rows=_pts_rows('pts_leave_announcements')
  except Exception:
@@ -520,7 +527,54 @@ def _view_only_dashboard_payload():
                  'osd_permanent':metrics['osd_permanent'],'medical_leave':metrics['medical_leave']}
  attendance.sort(key=lambda r:(0 if r['status'] in ('present','late','early_arrival') else 1,
                                r['clock_in'] or '99:99',str(r['name']).casefold()))
- return {'date':day,'metrics':public_metrics,'attendance':attendance,
+
+ # Status distribution for the clickable doughnut chart. Categories are
+ # mutually exclusive so the chart always totals the active staff count.
+ distribution={'present':0,'late':0,'early_arrival':0,'absent':0,'on_leave':0,'not_checked_in':0}
+ branch_map={}
+ shift_map={}
+ hour_map={}
+ for row in attendance:
+  status=str(row.get('status') or 'not_checked_in').lower()
+  if status not in distribution: status='not_checked_in'
+  distribution[status]+=1
+  branch=row['branch']
+  item=branch_map.setdefault(branch,{'branch':branch,'total':0,'present':0,'late':0,'absent':0,
+    'on_leave':0,'unknown':0,'osd':0,'osd_permanent':0,'medical_leave':0})
+  item['total']+=1
+  if status in ('present','late','early_arrival'): item['present']+=1
+  elif status=='absent': item['absent']+=1
+  elif status=='on_leave': item['on_leave']+=1
+  else: item['unknown']+=1
+  if row['is_osd']: item['osd']+=1
+  if row['is_osd_permanent']: item['osd_permanent']+=1
+  if row['is_medical_leave']: item['medical_leave']+=1
+  shift=str(row.get('shift') or 'Unassigned').strip() or 'Unassigned'
+  shift_item=shift_map.setdefault(shift,{'shift':shift,'total':0,'present':0,'late':0,'absent':0,
+    'on_leave':0,'unknown':0})
+  shift_item['total']+=1
+  if status in ('present','late','early_arrival'): shift_item['present']+=1
+  elif status=='absent': shift_item['absent']+=1
+  elif status=='on_leave': shift_item['on_leave']+=1
+  else: shift_item['unknown']+=1
+  clock_in=str(row.get('clock_in') or '')
+  clock_match=re.search(r'(?:^|[ T])(\d{1,2}):[0-5]\d',clock_in)
+  if clock_match:
+   hour=clock_match.group(1).zfill(2)
+   hour_map[hour]=hour_map.get(hour,0)+1
+ for item in branch_map.values():
+  working=max(0,item['total']-item['on_leave'])
+  item['attendance_rate']=round(100*item['present']/working,1) if working else 0
+ branch_summary=sorted(branch_map.values(),key=lambda x:(-x['total'],x['branch'].casefold()))
+ shift_summary=sorted(shift_map.values(),key=lambda x:x['shift'].casefold())
+ checkin_hours=[{'hour':hour,'count':hour_map[hour]} for hour in sorted(hour_map)]
+ attendance_metrics={k:metrics[k] for k in (
+  'total','present','absent','on_leave','late','early_arrival','unknown','working_employees',
+  'attendance_percentage','absence_percentage','missing_check_in','missing_check_out','incomplete',
+  'osd','osd_permanent','medical_leave')}
+ return {'date':day,'metrics':public_metrics,'attendance_metrics':attendance_metrics,
+         'attendance':attendance,'distribution':distribution,'branch_summary':branch_summary,
+         'shift_summary':shift_summary,'checkin_hours':checkin_hours,
          'announcements':announcements[:12]}
 
 
@@ -2385,7 +2439,7 @@ def export(request:Request,date:Optional[str]=None,status:str='',department:str=
   rows=db.execute('''SELECT e.badge_number,e.name,e.department,d.work_date,d.status,d.clock_in,d.clock_out,
    d.late_minutes,d.work_minutes,d.source '''+frm+' ORDER BY e.name',args).fetchall()
   data=[list(row) for row in rows]
- out=io.StringIO();writer=csv.writer(out);writer.writerow(['AC-No.','Name','Department','Date','Status','Clock In','Clock Out','Late (min)','Work (min)','Source'])
+ out=io.StringIO();writer=csv.writer(out);writer.writerow(['AC-No.','Name','Branch','Date','Status','Clock In','Clock Out','Late (min)','Work (min)','Source'])
  for row in data:
   # Guard against spreadsheet formula injection on downloaded CSV
   writer.writerow(["'"+str(v) if isinstance(v,str) and v.startswith(('=','+','-','@','\t','\r')) else v for v in row])
@@ -2494,18 +2548,18 @@ def _validate_app_config(value):
 
     departments=config['departments']
     if not isinstance(departments,list) or len(departments)>100:
-        raise HTTPException(400,'Departments must be a list containing no more than 100 items.')
+        raise HTTPException(400,'Branches must be a list containing no more than 100 items.')
     seen=set()
     for department in departments:
         if not isinstance(department,dict):
-            raise HTTPException(400,'Each department must be an object.')
+            raise HTTPException(400,'Each branch must be an object.')
         name=str(department.get('name') or '').strip()
         head=str(department.get('head') or '').strip()
         if not name or len(name)>100 or len(head)>120:
-            raise HTTPException(400,'Department name is required and department fields must be within allowed lengths.')
+            raise HTTPException(400,'Branch name is required and branch fields must be within allowed lengths.')
         key=name.casefold()
         if key in seen:
-            raise HTTPException(400,'Department names must be unique.')
+            raise HTTPException(400,'Branch names must be unique.')
         seen.add(key)
         department.update({'name':name,'head':head})
 

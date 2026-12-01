@@ -13,11 +13,11 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="icon" href="/assets/ptc-college-crest.png" type="image/png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-<link rel="stylesheet" href="/src/styles/main.css?v=2026-11-26-ptc-frontend-refresh-v6">
+<link rel="stylesheet" href="/src/styles/main.css?v=2026-12-01-viewonly-analytics-v1">
 
 <link rel="preload" as="image" href="/assets/ptc-manawan-hero-campus.webp" type="image/webp">
 <link rel="preload" as="image" href="/assets/ptc-manawan-login-parade.webp" type="image/webp">
-  <link rel="stylesheet" href="/src/styles/ptc-ui-enhancements.css?v=20261127-dashboard-v1">
+  <link rel="stylesheet" href="/src/styles/ptc-ui-enhancements.css?v=20261201-viewonly-analytics-v1">
 <link rel="stylesheet" href="/src/styles/ptc-login-staff-polish.css?v=20261127-ui-polish">
 </head>
 
@@ -384,7 +384,7 @@
   <span class="demo-badge">⏳ Connecting to attendance database…</span>
   <div class="tb-search">
     <svg class="si" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-    <input type="search" id="globalEmployeeSearch" autocomplete="off" placeholder="Search staff A–Z…" oninput="globalSearch(this.value)">
+    <input type="search" id="globalEmployeeSearch" autocomplete="off" placeholder="Search staff by name, ID or branch…" oninput="globalSearch(this.value)">
   </div>
   <div class="tb-actions">
   <button class="aplp-app-home" type="button" onclick="returnToPublicLanding()" title="Return to the institution website">Website</button>
@@ -513,10 +513,10 @@
     </div>
   </div>
   <div class="card">
-    <div class="card-hdr"><span class="card-title">Dept. Summary</span></div>
+    <div class="card-hdr"><span class="card-title">Branch Summary</span></div>
     <div class="tbl-wrap" id="deptSummaryScroll">
       <table>
-        <thead><tr><th>Department</th><th>Total</th><th>Present</th><th>Absent</th><th>On Leave</th></tr></thead>
+        <thead><tr><th>Branch</th><th>Total</th><th>Present</th><th>Absent</th><th>On Leave</th></tr></thead>
         <tbody id="deptSummaryBody"><tr><td colspan="5">Loading PTC staff data…</td></tr></tbody>
       </table>
     </div>
@@ -527,7 +527,7 @@
     <div class="card-hdr"><span class="card-title">Recent Attendance Activity</span><span class="card-action" onclick="showScreen('live',document.querySelector('[data-screen=live]'))">View All →</span></div>
     <div class="tbl-wrap">
       <table>
-        <thead><tr><th>Employee</th><th>Event</th><th>Time</th><th>Dept</th><th>Status</th></tr></thead>
+        <thead><tr><th>Employee</th><th>Event</th><th>Time</th><th>Branch</th><th>Status</th></tr></thead>
         <tbody id="recentActivity"></tbody>
       </table>
     </div>
@@ -539,21 +539,68 @@
 </div>
 </div>
 </div><!-- /fullDashboardContent -->
-<div id="viewOnlyDashboard" style="display:none">
+<div id="viewOnlyDashboard" class="view-only-dashboard" style="display:none">
+  <div class="vo-dashboard-toolbar">
+    <div><strong>Previous-Day Attendance Overview</strong><span id="viewOnlyDateLabel">Loading previous day…</span></div>
+    <button class="btn btn-outline btn-sm" type="button" onclick="loadViewOnlyDashboard()">↻ Refresh</button>
+  </div>
   <div class="view-only-kpi-grid">
-    <div class="kpi-card kpi-blue"><div class="kpi-top"><span class="kpi-label">Total Staff</span><div class="kpi-icon">👥</div></div><div class="kpi-value" id="viewOnlyTotalStaff">0</div></div>
-    <div class="kpi-card kpi-violet"><div class="kpi-top"><span class="kpi-label">OSD</span><div class="kpi-icon">🛡</div></div><div class="kpi-value" id="viewOnlyOsd">0</div></div>
-    <div class="kpi-card kpi-blue"><div class="kpi-top"><span class="kpi-label">OSD Permanent</span><div class="kpi-icon">🏅</div></div><div class="kpi-value" id="viewOnlyOsdPermanent">0</div></div>
-    <div class="kpi-card kpi-purple"><div class="kpi-top"><span class="kpi-label">Medical Leave</span><div class="kpi-icon">✚</div></div><div class="kpi-value" id="viewOnlyMedicalLeave">0</div></div>
+    <button type="button" class="kpi-card kpi-blue" onclick="openViewOnlyDetail('metric','total')"><span class="kpi-top"><span class="kpi-label">Total Staff</span><span class="kpi-icon">👥</span></span><span class="kpi-value" id="viewOnlyTotalStaff">0</span><span class="kpi-sub">Active staff records</span></button>
+    <button type="button" class="kpi-card kpi-green" onclick="openViewOnlyDetail('metric','present')"><span class="kpi-top"><span class="kpi-label">Present</span><span class="kpi-icon">✓</span></span><span class="kpi-value" id="viewOnlyPresent">0</span><span class="kpi-sub">Including late and early arrivals</span></button>
+    <button type="button" class="kpi-card kpi-red" onclick="openViewOnlyDetail('metric','absent')"><span class="kpi-top"><span class="kpi-label">Absent</span><span class="kpi-icon">!</span></span><span class="kpi-value" id="viewOnlyAbsent">0</span><span class="kpi-sub">Marked absent</span></button>
+    <button type="button" class="kpi-card kpi-amber" onclick="openViewOnlyDetail('metric','late')"><span class="kpi-top"><span class="kpi-label">Late Arrivals</span><span class="kpi-icon">◷</span></span><span class="kpi-value" id="viewOnlyLate">0</span><span class="kpi-sub">Late check-ins</span></button>
+    <button type="button" class="kpi-card kpi-purple" onclick="openViewOnlyDetail('metric','on_leave')"><span class="kpi-top"><span class="kpi-label">On Leave</span><span class="kpi-icon">▣</span></span><span class="kpi-value" id="viewOnlyOnLeave">0</span><span class="kpi-sub">Approved leave</span></button>
+    <button type="button" class="kpi-card kpi-violet" onclick="openViewOnlyDetail('metric','osd')"><span class="kpi-top"><span class="kpi-label">OSD</span><span class="kpi-icon">🛡</span></span><span class="kpi-value" id="viewOnlyOsd">0</span><span class="kpi-sub">Official duty</span></button>
+    <button type="button" class="kpi-card kpi-blue" onclick="openViewOnlyDetail('metric','osd_permanent')"><span class="kpi-top"><span class="kpi-label">OSD Permanent</span><span class="kpi-icon">🏅</span></span><span class="kpi-value" id="viewOnlyOsdPermanent">0</span><span class="kpi-sub">Permanent official duty</span></button>
+    <button type="button" class="kpi-card kpi-purple" onclick="openViewOnlyDetail('metric','medical_leave')"><span class="kpi-top"><span class="kpi-label">Medical Leave</span><span class="kpi-icon">✚</span></span><span class="kpi-value" id="viewOnlyMedicalLeave">0</span><span class="kpi-sub">Approved medical leave</span></button>
+  </div>
+  <div class="vo-chart-grid">
+    <section class="card vo-chart-card">
+      <div class="card-hdr"><span class="card-title">Overall Attendance Distribution</span><span class="access-help">Click a segment to view staff</span></div>
+      <div class="vo-donut-layout">
+        <svg id="viewOnlyStatusDonut" viewBox="0 0 120 120" role="img" aria-label="Previous-day attendance distribution">
+          <circle cx="60" cy="60" r="43" fill="none" stroke="#e8edf3" stroke-width="15"/>
+          <circle data-vo-donut="present" cx="60" cy="60" r="43" fill="none" stroke="#10b981" stroke-width="15" transform="rotate(-90 60 60)" onclick="openViewOnlyDetail('status','present')"/>
+          <circle data-vo-donut="late" cx="60" cy="60" r="43" fill="none" stroke="#f59e0b" stroke-width="15" transform="rotate(-90 60 60)" onclick="openViewOnlyDetail('status','late')"/>
+          <circle data-vo-donut="early_arrival" cx="60" cy="60" r="43" fill="none" stroke="#0ea5e9" stroke-width="15" transform="rotate(-90 60 60)" onclick="openViewOnlyDetail('status','early_arrival')"/>
+          <circle data-vo-donut="absent" cx="60" cy="60" r="43" fill="none" stroke="#ef4444" stroke-width="15" transform="rotate(-90 60 60)" onclick="openViewOnlyDetail('status','absent')"/>
+          <circle data-vo-donut="on_leave" cx="60" cy="60" r="43" fill="none" stroke="#8b5cf6" stroke-width="15" transform="rotate(-90 60 60)" onclick="openViewOnlyDetail('status','on_leave')"/>
+          <circle data-vo-donut="not_checked_in" cx="60" cy="60" r="43" fill="none" stroke="#94a3b8" stroke-width="15" transform="rotate(-90 60 60)" onclick="openViewOnlyDetail('status','not_checked_in')"/>
+          <text id="viewOnlyDonutCenter" x="60" y="57" text-anchor="middle" font-size="17" font-weight="800" fill="currentColor">0%</text>
+          <text x="60" y="72" text-anchor="middle" font-size="7" fill="currentColor">ATTENDANCE</text>
+        </svg>
+        <div id="viewOnlyDonutLegend" class="vo-chart-legend"></div>
+      </div>
+    </section>
+    <section class="card vo-chart-card">
+      <div class="card-hdr"><span class="card-title">Branch-wise Daily Attendance</span><span class="access-help">Select a branch to view its staff</span></div>
+      <div id="viewOnlyBranchChart" class="vo-bar-list"><div class="access-help">Loading branch analysis…</div></div>
+    </section>
+  </div>
+  <div class="vo-chart-grid vo-chart-grid-lower">
+    <section class="card vo-chart-card">
+      <div class="card-hdr"><span class="card-title">Shift-wise Attendance</span><span class="access-help">Click a shift for details</span></div>
+      <div id="viewOnlyShiftChart" class="vo-bar-list"><div class="access-help">Loading shift analysis…</div></div>
+    </section>
+    <section class="card vo-chart-card">
+      <div class="card-hdr"><span class="card-title">Hourly Check-in Activity</span><span class="access-help">Click an hour to view arrivals</span></div>
+      <div id="viewOnlyHourlyChart" class="vo-hour-chart"><div class="access-help">Loading check-in activity…</div></div>
+    </section>
   </div>
   <div class="card" id="viewOnlyAnnouncementsCard" style="margin-top:16px">
     <div class="card-hdr"><span class="card-title">Leave Announcements</span></div>
     <div id="viewOnlyAnnouncements" class="view-announcement-list"><div class="access-help">No current announcements.</div></div>
   </div>
   <div class="card" style="margin-top:16px">
-    <div class="card-hdr"><span class="card-title">Previous Day Attendance</span><span class="access-help" id="viewOnlyDateLabel">Loading previous day…</span></div>
-    <div class="tbl-wrap"><table><thead><tr><th>Employee ID</th><th>Employee Name</th><th>Department</th><th>Shift</th><th>Check In</th><th>Check Out</th><th>Status</th></tr></thead>
+    <div class="card-hdr"><span class="card-title">Previous Day Attendance</span><span class="access-help" id="viewOnlyAttendanceCount">Loading staff records…</span></div>
+    <div class="vo-table-filters">
+      <input class="f-input" type="search" id="viewOnlySearch" placeholder="Search employee name, ID or branch…" oninput="renderViewOnlyAttendance()" autocomplete="off">
+      <select class="f-input" id="viewOnlyBranchFilter" onchange="renderViewOnlyAttendance()"><option value="">All Branches</option></select>
+      <select class="f-input" id="viewOnlyStatusFilter" onchange="renderViewOnlyAttendance()"><option value="">All Attendance Statuses</option><option value="present">Present</option><option value="late">Late</option><option value="early_arrival">Early Arrival</option><option value="absent">Absent</option><option value="on_leave">On Leave</option><option value="not_checked_in">Not Checked In</option></select>
+    </div>
+    <div class="tbl-wrap"><table><thead><tr><th>Employee ID</th><th>Employee Name</th><th>Branch</th><th>Shift</th><th>Check In</th><th>Check Out</th><th>Status</th></tr></thead>
       <tbody id="viewOnlyAttendanceTbody"><tr><td colspan="7">Loading previous-day attendance…</td></tr></tbody></table></div>
+    <div id="viewOnlyAttendancePagination" class="pagination"></div>
   </div>
 </div>
 </div>
@@ -606,11 +653,11 @@
 </div>
 <div id="liveStaffView">
 <div class="filters">
-  <input class="f-input" type="text" id="liveSearch" placeholder="🔍 Search name or ID…" oninput="renderLive()">
+  <input class="f-input" type="text" id="liveSearch" placeholder="🔍 Search name, ID or branch…" oninput="renderLive()">
   <input class="f-input" type="date" id="liveDate" onchange="loadSelectedDate()">
   <button class="btn btn-outline btn-sm" onclick="document.getElementById('liveDate').value=today();loadSelectedDate()">Today</button>
   <select class="f-input" id="liveDept" onchange="renderLive()">
-    <option value="">All Departments</option>
+    <option value="">All Branches</option>
     <option>Engineering</option><option>Finance</option><option>HR</option>
     <option>Operations</option><option>Sales</option><option>IT Support</option>
   </select>
@@ -636,7 +683,7 @@
       <th></th>
       <th onclick="sortLive('id')">AC No ↕</th>
       <th onclick="sortLive('name')">Name ↕</th>
-      <th onclick="sortLive('dept')">Department ↕</th>
+      <th onclick="sortLive('dept')">Branch ↕</th>
       <th>Shift</th>
       <th>Sched. In</th>
       <th onclick="sortLive('cin')">Actual In ↕</th>
@@ -665,8 +712,8 @@
  <button class="btn btn-primary" onclick="openAddEmployeeForm()" data-permission="super_admin">+ Add Employee</button>
 </div>
 <div class="filters">
- <input class="f-input" type="search" id="empSearch" autocomplete="off" placeholder="🔍 Search employee by name…" oninput="onEmployeeSearch()">
- <select class="f-input" id="empDept" onchange="empPage=1;renderEmployees()"><option value="">All Departments</option></select>
+ <input class="f-input" type="search" id="empSearch" autocomplete="off" placeholder="🔍 Search employee name, ID or branch…" oninput="onEmployeeSearch()">
+ <select class="f-input" id="empDept" onchange="empPage=1;renderEmployees()"><option value="">All Branches</option></select>
  <select class="f-input" id="empStatus" onchange="empPage=1;renderEmployees()"><option value="">All Status</option><option>Active</option><option>Inactive</option></select>
  <button class="btn btn-outline btn-sm" onclick="clearEmployeeFilters()">✕ Clear Filters</button>
 </div>
@@ -684,7 +731,7 @@
   <span style="color:var(--text2);font-size:13px">to</span>
   <input class="f-input" type="date" id="recTo" title="To date">
   <input class="f-input" type="text" id="recSearch" placeholder="🔍 Search AC-No. or employee name" oninput="renderRecords()">
-  <select class="f-input" id="recDept" onchange="renderRecords()"><option value="">All Departments</option></select>
+  <select class="f-input" id="recDept" onchange="renderRecords()"><option value="">All Branches</option></select>
   <select class="f-input" id="recStatus" onchange="renderRecords()"><option value="">All Status</option><option value="Present">Present</option><option value="Late">Late</option><option value="Absent">Absent</option><option value="On Leave">On Leave</option><option value="Early Arrival">Early Arrival</option><option value="Not Checked In">Not Checked In</option><option value="Missing Check-in">Missing Check-in</option></select>
   <button class="btn btn-primary btn-sm" onclick="renderRecords()">Apply Filter</button>
   <button class="btn btn-outline btn-sm" onclick="clearRecordFilters()">✕ Clear</button>
@@ -695,7 +742,7 @@
 <div class="card">
 <div class="tbl-wrap">
 <table>
-  <thead><tr><th>AC-No.</th><th>Name</th><th>Date</th><th>Timetable</th><th>Clock In</th><th>Clock Out</th><th>Department</th><th>Status</th><th>Action</th></tr></thead>
+  <thead><tr><th>AC-No.</th><th>Name</th><th>Date</th><th>Timetable</th><th>Clock In</th><th>Clock Out</th><th>Branch</th><th>Status</th><th>Action</th></tr></thead>
   <tbody id="recTbody"></tbody>
 </table>
 </div>
@@ -799,13 +846,13 @@
           <option>Daily Attendance Register</option><option>Monthly Attendance Summary</option>
           <option>Employee Attendance History</option><option>Absent Employees</option>
           <option>Late Arrivals</option><option>Missing Check-ins</option><option>Missing Check-outs</option>
-          <option>Department-wise Attendance</option>
+          <option>Branch-wise Attendance</option>
         </select>
       </div>
       <div class="form-group"><label class="form-label">From Date</label><input type="date" class="form-input" id="rptFrom"></div>
       <div class="form-group"><label class="form-label">To Date</label><input type="date" class="form-input" id="rptTo"></div>
-      <div class="form-group"><label class="form-label">Department</label>
-        <select class="form-input" id="rptDept"><option value="">All Departments</option></select>
+      <div class="form-group"><label class="form-label">Branch</label>
+        <select class="form-input" id="rptDept"><option value="">All Branches</option></select>
       </div>
       <div class="form-group"><label class="form-label">Employee (Optional)</label><select class="form-input" id="rptEmployee"><option value="">All Employees</option></select></div>
       <div style="display:flex;gap:8px">
@@ -828,7 +875,7 @@
         <button class="btn btn-outline" style="justify-content:flex-start" onclick="runQuickReport('week')">📅 This Week Summary</button>
         <button class="btn btn-outline" style="justify-content:flex-start" onclick="runQuickReport('late')">🚨 Late Arrivals — Current Data Month</button>
         <button class="btn btn-outline" style="justify-content:flex-start" onclick="runQuickReport('missing_checkout')">⚠ Missing Check-outs</button>
-        <button class="btn btn-outline" style="justify-content:flex-start" onclick="runQuickReport('department')">🏢 Department Summary</button>
+        <button class="btn btn-outline" style="justify-content:flex-start" onclick="runQuickReport('department')">🏢 Branch Summary</button>
       </div>
     </div>
   </div>
@@ -998,7 +1045,7 @@
   <div class="settings-nav">
     <div class="s-nav-item active" onclick="switchSettingsTab(this,'sOrg')">🏢 Organization</div>
     <div class="s-nav-item" onclick="switchSettingsTab(this,'sShifts')">⏰ Shifts</div>
-    <div class="s-nav-item" onclick="switchSettingsTab(this,'sDepts')">🏢 Departments</div>
+    <div class="s-nav-item" onclick="switchSettingsTab(this,'sDepts')">🏢 Branches</div>
     <div class="s-nav-item" onclick="switchSettingsTab(this,'sAttendance')">📋 Attendance Rules</div>
     <div class="s-nav-item" onclick="switchSettingsTab(this,'sNotif')">🔔 Notifications</div>
     <div class="s-nav-item" onclick="switchSettingsTab(this,'sDevices')" data-permission="super_admin">🖥 Devices</div>
@@ -1025,13 +1072,13 @@
       <p class="access-help" style="margin-top:10px">Shift definitions are saved centrally in the AttendPro database and shared with authorized users.</p>
     </div>
     <div id="sDepts" class="card" style="display:none">
-      <div class="card-title" style="margin-bottom:16px">Departments</div>
+      <div class="card-title" style="margin-bottom:16px">Branches</div>
       <div class="tbl-wrap"><table>
-        <thead><tr><th>Department</th><th>Head</th><th>Employees</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Branch</th><th>Head</th><th>Employees</th><th>Actions</th></tr></thead>
         <tbody id="apDepartmentSettingsBody"></tbody>
       </table></div>
-      <button class="btn btn-primary" style="margin-top:12px" onclick="openApDepartmentEditor(-1)" data-permission="super_admin">+ Add Department</button>
-      <p class="access-help" style="margin-top:10px">Department names and heads are saved centrally. Renaming a label here does not automatically reassign employee department records.</p>
+      <button class="btn btn-primary" style="margin-top:12px" onclick="openApDepartmentEditor(-1)" data-permission="super_admin">+ Add Branch</button>
+      <p class="access-help" style="margin-top:10px">Branch names and heads are saved centrally. Renaming a label here does not automatically reassign employee records.</p>
     </div>
     <div id="sAttendance" class="card" style="display:none">
       <div class="card-title" style="margin-bottom:16px">Attendance Rules</div>
@@ -1089,6 +1136,14 @@
 </div><!-- /app -->
 
 
+<!-- Read-only drill-down used by View Only dashboard cards and charts. -->
+<div class="modal-overlay" id="viewOnlyDetailModal" onclick="if(event.target===this)closeViewOnlyDetail()">
+  <div class="modal vo-detail-modal" role="dialog" aria-modal="true" aria-labelledby="viewOnlyDetailTitle">
+    <div class="modal-hdr"><div><div class="modal-title" id="viewOnlyDetailTitle">Attendance Details</div><div class="access-help" id="viewOnlyDetailMeta"></div></div><button class="close-btn" type="button" onclick="closeViewOnlyDetail()" aria-label="Close">×</button></div>
+    <div class="modal-body"><div class="tbl-wrap"><table><thead><tr><th>Employee ID</th><th>Employee Name</th><th>Branch</th><th>Shift</th><th>Check In</th><th>Check Out</th><th>Status</th></tr></thead><tbody id="viewOnlyDetailTbody"></tbody></table></div></div>
+  </div>
+</div>
+
 <!-- Super Admin: add an employee to AttendPro's local database (never writes to att2000.mdb). -->
 <div class="modal-overlay" id="addEmployeeModal" onclick="if(event.target===this)closeAddEmployeeForm()">
   <div class="modal" role="dialog" aria-modal="true" aria-label="Add employee">
@@ -1097,7 +1152,7 @@
       <div class="access-help" style="margin-bottom:12px">This adds an employee to the AttendPro database. It does not register anyone on the biometric machine or change the original Access database.</div>
       <div class="form-group"><label class="form-label" for="newEmpName">Employee Full Name *</label><input id="newEmpName" name="name" class="form-input" required maxlength="120" autocomplete="off"></div>
       <div class="form-group"><label class="form-label" for="newEmpBadge">AC-No. (optional)</label><input id="newEmpBadge" name="badge_number" class="form-input" maxlength="80"></div>
-      <div class="form-group"><label class="form-label" for="newEmpDept">Department</label><select id="newEmpDept" name="department" class="form-input"><option value="Unassigned">Unassigned</option></select></div>
+      <div class="form-group"><label class="form-label" for="newEmpDept">Branch</label><select id="newEmpDept" name="department" class="form-input"><option value="Unassigned">Unassigned</option></select></div>
       <div class="form-group"><label class="form-label" for="newEmpDesignation">Designation</label><input id="newEmpDesignation" name="designation" class="form-input" maxlength="100" value="Staff"></div>
       <div class="form-group"><label class="form-label" for="newEmpShift">Shift</label><select id="newEmpShift" name="shift" class="form-input"><option value="General">General</option></select></div>
       <div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn btn-outline" onclick="closeAddEmployeeForm()">Cancel</button><button type="submit" class="btn btn-primary">Save Employee</button></div>
@@ -1283,7 +1338,7 @@
 <div id="apActionDialog" role="dialog" aria-modal="true" aria-labelledby="apDialogTitle"><div class="ap-dialog-box"><h3 id="apDialogTitle" style="font-size:17px;margin-bottom:10px">Confirm action</h3><div id="apDialogMessage" style="font-size:13px"></div><div id="apDialogInputWrap" style="display:none"><input id="apDialogInput" type="text" autocomplete="off"></div><div class="ap-dialog-actions"><button type="button" id="apDialogCancel" class="btn btn-outline">Cancel</button><button type="button" id="apDialogOK" class="btn btn-primary">Continue</button></div></div></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="/src/js/attendpro-app.js?v=2026-11-27-dashboard-roles-v2"></script>
+<script src="/src/js/attendpro-app.js?v=2026-12-01-viewonly-analytics-v1"></script>
 
 <script src="/src/js/public-landing.js?v=2026-11-26-ptc-frontend-refresh-v6"></script>
 
