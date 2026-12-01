@@ -442,3 +442,58 @@ body.ap-ui-portal-active .ap-ui-back-row {
 .vo-stack-osd { background: #7c3aed; }
 .vo-stack-duty-rest { background: #64748b; }
 .vo-stack-shift-duty { background: #22c55e; }
+
+/* Enforce the role-specific sidebar even if cached inline display values survive navigation. */
+body.role-view-only #standardRoleNavigation{display:none!important}
+body.role-view-only #viewOnlyNavigation{display:flex!important}
+body:not(.role-view-only) #viewOnlyNavigation{display:none!important}
+body:not(.role-view-only) #standardRoleNavigation{display:block!important}
+/* View Only navigation: exactly four top-level destinations with read-only submenus. */
+.vo-sidebar-nav{display:flex;flex-direction:column;gap:8px;padding:13px 9px 18px!important}
+.vo-sidebar-nav>.nav-item{min-height:42px;padding:10px 11px;border:1px solid rgba(255,255,255,.055);border-radius:11px;background:rgba(255,255,255,.045);color:#b8cbd9;font-size:12px;font-weight:750}
+.vo-sidebar-nav>.nav-item .ni{width:18px;height:18px;flex:0 0 18px;color:#82bddd}
+.vo-sidebar-nav>.nav-item.active{background:linear-gradient(110deg,#155d86,#287eaa);border-color:rgba(134,203,240,.24);color:#fff}
+.vo-sidebar-nav .sb-nav-group{min-width:0;border:1px solid rgba(255,255,255,.045);border-radius:12px;overflow:hidden;background:rgba(255,255,255,.018)}
+.vo-sidebar-nav .sb-section-toggle{min-height:44px;width:100%;padding:10px 11px}
+.vo-sidebar-nav .sb-nav-group-items{max-height:0;overflow:hidden;padding:0 5px;opacity:0;transition:max-height .28s ease,opacity .2s ease,padding .2s ease}
+.vo-sidebar-nav .sb-nav-group.is-open .sb-nav-group-items{max-height:480px;padding:6px 5px 8px;opacity:1}
+.vo-sidebar-nav .sb-nav-group-items>.nav-item{min-height:40px;margin:2px 0;padding:9px 10px;border:1px solid transparent;border-radius:9px;color:rgba(235,245,252,.76);font-size:12px}
+.vo-sidebar-nav .sb-nav-group-items>.nav-item.active{border-color:rgba(134,203,240,.24);background:linear-gradient(110deg,#155d86,#287eaa);color:#fff}
+.staff-dashboard-search-panel .tbl-wrap{max-height:520px;overflow:auto}
+.staff-dashboard-search-panel table{min-width:860px}
+.staff-dashboard-search-filters{grid-template-columns:repeat(3,minmax(0,1fr));align-items:center}
+#staffDashboardEmployeePagination{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:12px;color:var(--text2);font-size:11px}
+.vo-table-filters{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1000px){.staff-dashboard-search-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.vo-table-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.staff-dashboard-search-filters,.vo-table-filters{grid-template-columns:1fr}.staff-dashboard-search-panel table{min-width:760px}}
+
+/* View Only report screen follows the PTS Attendance & Absence Reports layout. */
+.vo-report-screen{display:flex;flex-direction:column;gap:14px}
+.vo-report-toolbar{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.vo-report-toolbar h2{margin:0;color:var(--text);font-size:23px;font-weight:800;letter-spacing:-.35px}
+.vo-report-toolbar p{margin:5px 0 0;color:var(--text2);font-size:12px}
+.vo-report-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.vo-report-banner{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 17px;border:1px solid #cbddec;border-radius:12px;background:linear-gradient(105deg,#e8f1f8,#f4f8fc);color:#25445e}
+.vo-report-banner strong{display:block;font-size:14px;font-weight:800}
+.vo-report-banner small{display:block;margin-top:5px;color:#647b8d;font-size:11px;line-height:1.5}
+.vo-auto-pill{flex:0 0 auto;padding:6px 10px;border:1px solid #bbf7d0;border-radius:20px;background:#f0fdf4;color:#15803d;font-size:10px;font-weight:800;white-space:nowrap}
+.vo-report-filter-card{padding:16px!important}
+.vo-report-filter-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 14px;align-items:end}
+.vo-report-filter-grid>label{display:flex;min-width:0;flex-direction:column;gap:6px;color:var(--text2);font-size:10px;font-weight:700}
+.vo-report-filter-grid .f-input{width:100%;min-width:0;height:37px;font-size:11px}
+.vo-report-search{grid-column:span 2}
+.vo-report-filter-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:37px;color:var(--text2);font-size:10px}
+.vo-report-filter-actions strong{color:#15803d}
+.vo-report-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--text2);font-size:11px}
+.vo-report-meta strong{padding:5px 9px;border-radius:6px;background:#eaf3fb;color:#1e5c85;font-size:10px;letter-spacing:.35px}
+.vo-report-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}
+.vo-report-summary-card{min-height:82px;padding:13px 15px;border:1px solid var(--border);border-radius:12px;background:var(--surface);box-shadow:0 5px 16px rgba(24,55,82,.035)}
+.vo-report-summary-card span{display:block;color:var(--text2);font-size:10px;font-weight:750;text-transform:uppercase;letter-spacing:.35px}
+.vo-report-summary-card strong{display:block;margin-top:8px;font-size:25px;line-height:1;font-weight:850}
+.vo-report-table-card .tbl-wrap{max-height:620px;overflow:auto}
+.vo-report-table{min-width:960px}
+.vo-report-table thead th{position:sticky;top:0;z-index:1;background:#f1f5f9}
+.vo-report-table tbody tr:nth-child(even){background:rgba(241,245,249,.55)}
+@media(max-width:1100px){.vo-report-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.vo-report-summary-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:760px){.vo-report-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.vo-report-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.vo-report-search{grid-column:span 2}.vo-report-toolbar{align-items:flex-start}.vo-report-actions{width:100%}}
+@media(max-width:480px){.vo-report-filter-grid{grid-template-columns:1fr}.vo-report-search{grid-column:span 1}.vo-report-filter-actions{flex-wrap:wrap}.vo-report-toolbar h2{font-size:19px}}
