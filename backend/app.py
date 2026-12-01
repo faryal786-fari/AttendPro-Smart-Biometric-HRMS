@@ -388,7 +388,7 @@ def _record_matches_staff_employee(record, employee):
  return bool(person_id and person_id in identifiers)
 
 def _staff_attendance_overrides(db, work_day, shift=''):
- employees=rows_as_dict(db.execute('SELECT id,badge_number,device_user_id,source_userid,name,department,shift FROM employees WHERE active=1').fetchall())
+ employees=rows_as_dict(db.execute('SELECT id,badge_number,device_user_id,source_userid,name,department,designation,shift FROM employees WHERE active=1').fetchall())
  eligible={int(e['id']):e for e in employees}
  if shift:
   daily_map={int(r['employee_id']):dict(r) for r in db.execute(
@@ -402,7 +402,11 @@ def _staff_attendance_overrides(db, work_day, shift=''):
   leave_rows=_pts_rows('pts_leave_records')
  except Exception:
   leave_rows=[]
- osd_ids=set();osd_permanent_ids=set();leave_ids=set();medical_ids=set()
+ try:
+  duty_rest_rows=_pts_rows('pts_duty_rest_records')
+ except Exception:
+  duty_rest_rows=[]
+ osd_ids=set();osd_permanent_ids=set();leave_ids=set();medical_ids=set();duty_rest_ids=set()
  for record in osd_rows:
   if record.get('person_type')!='staff' or not _pts_active_on(record,work_day):continue
   for ident,employee in eligible.items():
@@ -418,10 +422,14 @@ def _staff_attendance_overrides(db, work_day, shift=''):
     leave_type=str(record.get('leave_type') or record.get('reason') or '').casefold()
     if 'medical' in leave_type or 'sick' in leave_type:
      medical_ids.add(ident)
- leave_ids.difference_update(osd_ids)
- medical_ids.difference_update(osd_ids)
+ for record in duty_rest_rows:
+  if record.get('person_type')!='staff' or not _pts_active_on(record,work_day):continue
+  for ident,employee in eligible.items():
+   if _record_matches_staff_employee(record,employee):duty_rest_ids.add(ident)
+ leave_ids.difference_update(osd_ids|duty_rest_ids)
+ medical_ids.difference_update(osd_ids|duty_rest_ids)
  return {'employees':eligible,'osd_ids':osd_ids,'osd_permanent_ids':osd_permanent_ids,
-         'leave_ids':leave_ids,'medical_ids':medical_ids}
+         'leave_ids':leave_ids,'medical_ids':medical_ids,'duty_rest_ids':duty_rest_ids}
 
 def overview(db,work_date,shift='',staff_state=None):
  state=staff_state or _staff_attendance_overrides(db,work_date,shift)
@@ -430,8 +438,12 @@ def overview(db,work_date,shift='',staff_state=None):
  daily_rows=rows_as_dict(db.execute('SELECT d.employee_id,d.status,d.clock_in,d.clock_out,d.late_minutes,d.shift FROM daily d WHERE d.work_date=?',(work_date,)).fetchall())
  by_id={int(r['employee_id']):r for r in daily_rows}
  selected=[(ident,e,by_id.get(ident)) for ident,e in employees.items()]
- present=absent=on_leave=late=early=missing_in=missing_out=0
+ present=absent=on_leave=late=early=missing_in=missing_out=duty_rest=shift_duty=0
+ duty_rest_ids=state.get('duty_rest_ids',set());shift_duty_ids=set()
  for ident,employee,row in selected:
+  if ident in duty_rest_ids:
+   duty_rest+=1
+   continue
   if ident in osd_ids:
    present+=1
    continue
@@ -443,71 +455,110 @@ def overview(db,work_date,shift='',staff_state=None):
    present+=1
    if status=='late':late+=1
    if status=='early_arrival':early+=1
+  elif status in ('shift_duty','duty','on_duty'):
+   shift_duty+=1;shift_duty_ids.add(ident)
   elif status=='absent':absent+=1
   elif status=='on_leave':on_leave+=1
   if row:
    if row.get('clock_out') and not row.get('clock_in'):missing_in+=1
    if row.get('clock_in') and not row.get('clock_out'):missing_out+=1
  total=len(selected)
- unknown=max(0,total-present-absent-on_leave)
+ unknown=max(0,total-present-absent-on_leave-duty_rest-shift_duty)
  punches=db.execute("SELECT COUNT(*) FROM punches WHERE substr(happened_at,1,10)=?",(work_date,)).fetchone()[0]
- working=max(0,total-on_leave)
+ working=max(0,total-on_leave-duty_rest)
  return {'total':total,'present':present,'absent':absent,'on_leave':on_leave,'late':late,'early_arrival':early,
-         'unknown':unknown,'working_employees':working,
-         'attendance_percentage':round(100*present/working,1) if working else 0,
+         'shift_duty':shift_duty,'duty_rest':duty_rest,'unknown':unknown,'working_employees':working,
+         'attendance_percentage':round(100*(present+shift_duty)/working,1) if working else 0,
          'absence_percentage':round(100*absent/working,1) if working else 0,
          'missing_check_in':missing_in,'missing_check_out':missing_out,
          'incomplete':missing_in+missing_out,'punches':punches,'not_checked_in':unknown,
          'provisional_absent':unknown if (work_date==today_iso() and setting(db,'last_sync','')[:10]==today_iso()) else 0,
          'osd':len(osd_ids),'osd_permanent':len(osd_permanent_ids),'medical_leave':len(medical_ids),
          'osd_employee_ids':sorted(osd_ids),'osd_permanent_employee_ids':sorted(osd_permanent_ids),
-         'medical_leave_employee_ids':sorted(medical_ids)}
+         'medical_leave_employee_ids':sorted(medical_ids),'duty_rest_employee_ids':sorted(duty_rest_ids),
+         'shift_duty_employee_ids':sorted(shift_duty_ids)}
+
+def _staff_group_summary(db,work_day,shift,staff_state,field,group_key):
+ rows_by_name={}
+ duty_rest_ids=staff_state.get('duty_rest_ids',set())
+ daily_rows=rows_as_dict(db.execute('SELECT employee_id,status,shift FROM daily WHERE work_date=?',(work_day,)).fetchall())
+ daily_map={int(r['employee_id']):r for r in daily_rows}
+ for ident,employee in staff_state['employees'].items():
+  daily=daily_map.get(int(ident))
+  if shift and not _employee_matches_shift(employee,daily,shift):continue
+  label=str(employee.get(field) or '').strip() or 'Unassigned'
+  item=rows_by_name.setdefault(label,{group_key:label,'total':0,'present':0,'late':0,'absent':0,
+      'on_leave':0,'duty_rest':0,'osd':0,'osd_permanent':0,'medical_leave':0,
+      'shift_duty':0,'unknown':0})
+  item['total']+=1
+  if ident in duty_rest_ids:status='duty_rest'
+  elif ident in staff_state['osd_ids']:status='osd'
+  elif ident in staff_state['leave_ids']:status='on_leave'
+  else:status=str((daily or {}).get('status') or 'unknown').lower()
+  if status in ('present','late','early_arrival'):
+   item['present']+=1
+   if status=='late':item['late']+=1
+  elif status in ('shift_duty','duty','on_duty'):item['shift_duty']+=1
+  elif status=='absent':item['absent']+=1
+  elif status in ('on_leave','leave'):item['on_leave']+=1
+  elif status=='duty_rest':item['duty_rest']+=1
+  elif status=='osd':item['osd']+=1
+  else:item['unknown']+=1
+  if ident in staff_state['osd_ids']:
+   item['osd']+=0
+  if ident in staff_state['osd_permanent_ids']:item['osd_permanent']+=1
+  if ident in staff_state['medical_ids']:item['medical_leave']+=1
+ for item in rows_by_name.values():
+  working=max(0,item['total']-item['on_leave']-item['duty_rest'])
+  item['attendance_rate']=round(100*(item['present']+item['osd']+item['shift_duty'])/working,1) if working else 0
+ return sorted(rows_by_name.values(),key=lambda x:(-x['total'],str(x[group_key]).casefold()))
+
 
 def department_summary(db,work_day,shift,staff_state):
- rows=[]
- for ident,employee in staff_state['employees'].items():
-  daily=db.execute('SELECT status,shift FROM daily WHERE employee_id=? AND work_date=?',(ident,work_day)).fetchone()
-  d=dict(daily) if daily else None
-  if shift and not _employee_matches_shift(employee,d,shift):continue
-  status='unknown'
-  if ident in staff_state['osd_ids']:status='present'
-  elif ident in staff_state['leave_ids']:status='on_leave'
-  elif d:status=str(d.get('status') or 'unknown').lower()
-  dept=str(employee.get('department') or '').strip() or 'Unassigned'
-  item=next((x for x in rows if x['department']==dept),None)
-  if not item:
-   item={'department':dept,'total':0,'present':0,'absent':0,'on_leave':0,'unknown':0};rows.append(item)
-  item['total']+=1
-  if status in ('present','late','early_arrival'):item['present']+=1
-  elif status=='absent':item['absent']+=1
-  elif status=='on_leave':item['on_leave']+=1
-  else:item['unknown']+=1
- return sorted(rows,key=lambda x:(-x['total'],x['department'].casefold()))
+ # Kept for API compatibility; the visible label is Branch.
+ rows=_staff_group_summary(db,work_day,shift,staff_state,'department','department')
+ for row in rows:row['branch']=row['department']
+ return rows
+
+
+def staff_category_summary(db,work_day,shift,staff_state):
+ return _staff_group_summary(db,work_day,shift,staff_state,'designation','category')
 
 
 def yesterday_iso():
  return (local_now().date()-timedelta(days=1)).isoformat()
 
 def _view_only_dashboard_payload():
+ # View Only remains restricted to the previous local day. The richer visual
+ # dashboard is derived from this same read-only snapshot; no write path is added.
  day=yesterday_iso()
  with connection() as db:
   state=_staff_attendance_overrides(db,day,'')
   metrics=overview(db,day,'',state)
-  raw=rows_as_dict(db.execute('''SELECT e.id,e.badge_number,e.name,e.department,e.shift,
+  raw=rows_as_dict(db.execute('''SELECT e.id,e.badge_number,e.name,e.department,e.designation,e.shift,
     d.status,d.clock_in,d.clock_out,d.shift daily_shift
     FROM employees e LEFT JOIN daily d ON d.employee_id=e.id AND d.work_date=?
     WHERE e.active=1 ORDER BY e.name COLLATE NOCASE''',(day,)).fetchall())
   attendance=[]
   for row in raw:
    ident=int(row['id'])
-   if ident in state['osd_ids']: status='present'
+   is_osd=ident in state['osd_ids']
+   is_osd_permanent=ident in state['osd_permanent_ids']
+   is_medical_leave=ident in state['medical_ids']
+   is_duty_rest=ident in state.get('duty_rest_ids',set())
+   if is_osd: status='osd'
+   elif is_duty_rest: status='duty_rest'
    elif ident in state['leave_ids']: status='on_leave'
    else: status=str(row.get('status') or 'not_checked_in').lower()
+   if status in ('duty','on_duty'):status='shift_duty'
+   branch=str(row.get('department') or '').strip() or 'Unassigned'
+   category=str(row.get('designation') or '').strip() or 'Staff'
    attendance.append({'employee_id':ident,'employee_no':row.get('badge_number') or '',
-    'name':row.get('name') or 'Unknown','department':row.get('department') or 'Unassigned',
+    'name':row.get('name') or 'Unknown','department':branch,'branch':branch,'designation':category,'category':category,
     'date':day,'shift':row.get('daily_shift') or row.get('shift') or '—',
     'clock_in':row.get('clock_in') or '','clock_out':row.get('clock_out') or '',
-    'status':status})
+    'status':status,'is_osd':is_osd,'is_osd_permanent':is_osd_permanent,
+    'is_medical_leave':is_medical_leave,'is_duty_rest':is_duty_rest})
  try:
   announcement_rows=_pts_rows('pts_leave_announcements')
  except Exception:
@@ -520,7 +571,70 @@ def _view_only_dashboard_payload():
                  'osd_permanent':metrics['osd_permanent'],'medical_leave':metrics['medical_leave']}
  attendance.sort(key=lambda r:(0 if r['status'] in ('present','late','early_arrival') else 1,
                                r['clock_in'] or '99:99',str(r['name']).casefold()))
- return {'date':day,'metrics':public_metrics,'attendance':attendance,
+
+ # Status distribution for the clickable doughnut chart. Categories are
+ # mutually exclusive so the chart always totals the active staff count.
+ distribution={'present':0,'late':0,'early_arrival':0,'absent':0,'on_leave':0,'osd':0,
+               'duty_rest':0,'shift_duty':0,'not_checked_in':0}
+ branch_map={};category_map={};shift_map={};hour_map={}
+ def add_group(target,key,label,status,row):
+  item=target.setdefault(label,{key:label,'total':0,'present':0,'late':0,'absent':0,
+   'on_leave':0,'unknown':0,'osd':0,'osd_permanent':0,'medical_leave':0,
+   'duty_rest':0,'shift_duty':0})
+  item['total']+=1
+  if status in ('present','late','early_arrival'):
+   item['present']+=1
+   if status=='late':item['late']+=1
+  elif status=='absent':item['absent']+=1
+  elif status=='on_leave':item['on_leave']+=1
+  elif status=='osd':item['osd']+=1
+  elif status=='duty_rest':item['duty_rest']+=1
+  elif status=='shift_duty':item['shift_duty']+=1
+  else:item['unknown']+=1
+  if row.get('is_osd_permanent'):item['osd_permanent']+=1
+  if row.get('is_medical_leave'):item['medical_leave']+=1
+ for row in attendance:
+  status=str(row.get('status') or 'not_checked_in').lower()
+  if status in ('duty','on_duty'):status='shift_duty'
+  if status not in distribution:status='not_checked_in'
+  distribution[status]+=1
+  add_group(branch_map,'branch',row['branch'],status,row)
+  add_group(category_map,'category',row.get('category') or 'Staff',status,row)
+  shift=str(row.get('shift') or 'Unassigned').strip() or 'Unassigned'
+  shift_item=shift_map.setdefault(shift,{'shift':shift,'total':0,'present':0,'late':0,'absent':0,
+    'on_leave':0,'unknown':0,'osd':0,'duty_rest':0,'shift_duty':0})
+  shift_item['total']+=1
+  if status in ('present','late','early_arrival'):
+   shift_item['present']+=1
+   if status=='late':shift_item['late']+=1
+  elif status=='absent':shift_item['absent']+=1
+  elif status=='on_leave':shift_item['on_leave']+=1
+  elif status=='osd':shift_item['osd']+=1
+  elif status=='duty_rest':shift_item['duty_rest']+=1
+  elif status=='shift_duty':shift_item['shift_duty']+=1
+  else:shift_item['unknown']+=1
+  clock_in=str(row.get('clock_in') or '')
+  clock_match=re.search(r'(?:^|[ T])(\d{1,2}):[0-5]\d',clock_in)
+  if clock_match:
+   hour=clock_match.group(1).zfill(2)
+   hour_map[hour]=hour_map.get(hour,0)+1
+ for target in (branch_map,category_map):
+  for item in target.values():
+   working=max(0,item['total']-item['on_leave']-item['duty_rest'])
+   item['attendance_rate']=round(100*(item['present']+item['osd']+item['shift_duty'])/working,1) if working else 0
+ branch_summary=sorted(branch_map.values(),key=lambda x:(-x['total'],x['branch'].casefold()))
+ category_summary=sorted(category_map.values(),key=lambda x:(-x['total'],x['category'].casefold()))
+ shift_summary=sorted(shift_map.values(),key=lambda x:x['shift'].casefold())
+ checkin_hours=[{'hour':hour,'count':hour_map[hour]} for hour in sorted(hour_map)]
+ attendance_metrics={k:metrics[k] for k in (
+  'total','present','absent','on_leave','late','early_arrival','shift_duty','duty_rest','unknown','working_employees',
+  'attendance_percentage','absence_percentage','missing_check_in','missing_check_out','incomplete',
+  'osd','osd_permanent','medical_leave')}
+ public_metrics.update({'shift_duty':metrics.get('shift_duty',0),'duty_rest':metrics.get('duty_rest',0)})
+ return {'date':day,'metrics':public_metrics,'attendance_metrics':attendance_metrics,
+         'attendance':attendance,'distribution':distribution,'branch_summary':branch_summary,
+         'category_summary':category_summary,'rank_summary':[{'rank':x['category'],'total':x['total']} for x in category_summary],
+         'shift_summary':shift_summary,'checkin_hours':checkin_hours,
          'announcements':announcements[:12]}
 
 
@@ -709,7 +823,7 @@ async def restrict_view_only_api(request:Request,call_next):
         if user and user.get('role')=='view_only':
             allowed={
                 ('GET','/api/auth/status'),('POST','/api/auth/logout'),('POST','/api/auth/refresh'),
-                ('GET','/api/dashboard'),('GET','/api/view-only/dashboard'),
+                ('GET','/api/dashboard'),('GET','/api/view-only/dashboard'),('GET','/api/pts/dashboard'),
                 ('GET','/api/attendance'),('GET','/api/attendance/history'),
                 ('GET','/api/pts/leave-announcements')
             }
@@ -1099,6 +1213,7 @@ def dashboard(request:Request,date:Optional[str]=None,shift:str=''):
   staff_state=_staff_attendance_overrides(db,d,shift)
   stats=overview(db,d,shift,staff_state)
   depts=department_summary(db,d,shift,staff_state)
+  categories=staff_category_summary(db,d,shift,staff_state)
   recent=rows_as_dict(db.execute('''SELECT p.happened_at,p.kind,p.source,p.employee_id,e.name,e.department,e.badge_number
    FROM punches p LEFT JOIN employees e ON e.id=p.employee_id WHERE substr(p.happened_at,1,10)=?
    ORDER BY p.happened_at DESC,p.id DESC LIMIT 20''',(d,)).fetchall())
@@ -1111,10 +1226,14 @@ def dashboard(request:Request,date:Optional[str]=None,shift:str=''):
   osd_ids=sorted(staff_state['osd_ids'])
   osd_permanent_ids=sorted(staff_state['osd_permanent_ids'])
   medical_ids=sorted(staff_state['medical_ids'])
+  duty_rest_ids=sorted(staff_state.get('duty_rest_ids',set()))
+  shift_duty_ids=sorted(stats.get('shift_duty_employee_ids',[]))
   public_stats={k:v for k,v in stats.items() if not k.endswith('_employee_ids')}
   return {'date':d,'shift':shift or 'All Shifts','is_today':d==today_iso(),'metrics':public_stats,'departments':depts,
+    'branch_summary':depts,'category_summary':categories,'rank_summary':[{'rank':x['category'],'total':x['total']} for x in categories],
     'osd_employee_ids':osd_ids,'osd_permanent_employee_ids':osd_permanent_ids,
-    'medical_leave_employee_ids':medical_ids,'recent':recent,'hourly':hourly,'dates':dates,
+    'medical_leave_employee_ids':medical_ids,'duty_rest_employee_ids':duty_rest_ids,
+    'shift_duty_employee_ids':shift_duty_ids,'recent':recent,'hourly':hourly,'dates':dates,
     'device':device_status(db),'devices':device_list['items'],'active_device_id':device_list['active_device_id'],
     'last_import':dict(last_import) if last_import else None,'server_time':stamp(),
     'watch_folder':bool(os.environ.get('APP_WATCH_FOLDER'))}
@@ -1266,8 +1385,10 @@ def sync_pts_trainees_from_mdb(mdb_path):
 
 @app.get('/api/pts/dashboard')
 def pts_dashboard(request:Request, date:Optional[str]=None, shift:str='Morning'):
-    require_roles(request,'supervisor','super_admin')
-    day=str(date or today_iso())
+    user=require_roles(request,'view_only','supervisor','super_admin')
+    day=str(date or (yesterday_iso() if user.get('role')=='view_only' else today_iso()))
+    if user.get('role')=='view_only' and day!=yesterday_iso():
+        raise HTTPException(403,'View Only users can access previous-day trainee attendance only.')
     if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',day):
         raise HTTPException(400,'Date must use YYYY-MM-DD format.')
     if shift not in ('Morning','Evening'):
@@ -1276,9 +1397,14 @@ def pts_dashboard(request:Request, date:Optional[str]=None, shift:str='Morning')
     attendance=_pts_rows('pts_trainee_attendance')
     leaves=_pts_rows('pts_leave_records')
     osd_rows=_pts_rows('pts_osd_records')
-    active_trainees=[t for t in trainees if str(t.get('status') or 'active').lower() not in ('completed','deleted','repatriated')]
+    is_demo_course=lambda value: re.sub(r'[\s_-]+','',str(value or '')).casefold()=='sdsd'
+    visible_trainees=[t for t in trainees if not is_demo_course(t.get('course_name'))]
+    active_trainees=[t for t in visible_trainees if str(t.get('status') or 'active').lower() not in ('completed','deleted','repatriated')]
     trainee_by_id={str(t.get('id')):t for t in active_trainees}
-    day_attendance=[r for r in attendance if str(r.get('attendance_date') or '')[:10]==day and str(r.get('shift') or 'Morning').lower()==shift.lower()]
+    valid_ids=set(trainee_by_id)
+    day_attendance=[r for r in attendance if str(r.get('attendance_date') or '')[:10]==day
+                    and str(r.get('shift') or 'Morning').lower()==shift.lower()
+                    and str(r.get('trainee_id')) in valid_ids]
     by_trainee={str(r.get('trainee_id')):r for r in day_attendance}
     present_ids={str(r.get('trainee_id')) for r in day_attendance if str(r.get('status') or '').lower() in ('present','late','early_arrival')}
     absent_ids={str(r.get('trainee_id')) for r in day_attendance if str(r.get('status') or '').lower()=='absent'}
@@ -1298,43 +1424,49 @@ def pts_dashboard(request:Request, date:Optional[str]=None, shift:str='Morning')
         elif state=='long_weekend': long_weekend_ids.add(employee_no); leave_ids.add(employee_no)
         elif state=='medical_rest': medical_ids.add(employee_no); leave_ids.add(employee_no)
         elif state=='osd': osd_ids.add(employee_no)
-    repatriate_ids={str(t.get('employee_no')) for t in trainees if str(t.get('status') or '').lower() in ('repatriated','repatriate')}
-    course_map={}
-    for t in active_trainees:
-        course=str(t.get('course_name') or 'Unassigned')
-        item=course_map.setdefault(course,{'course':course,'total':0,'present':0,'absent':0,'leave':0})
-        item['total']+=1
-    for row in day_attendance:
-        trainee=trainee_by_id.get(str(row.get('trainee_id')))
-        course=str(row.get('course_name') or (trainee or {}).get('course_name') or 'Unassigned')
-        item=course_map.setdefault(course,{'course':course,'total':0,'present':0,'absent':0,'leave':0})
-        state=str(row.get('status') or '').lower()
-        if state in ('present','late','early_arrival'): item['present']+=1
-        elif state=='absent': item['absent']+=1
-        elif state in ('leave','outdoor_leave','medical_rest','long_weekend'): item['leave']+=1
+    repatriate_ids={str(t.get('employee_no')) for t in visible_trainees if str(t.get('status') or '').lower() in ('repatriated','repatriate')}
+
     live_rows=[]
-    distribution={'present':0,'late':0,'early_arrival':0,'absent':0,'leave':0,'osd':0,'medical_rest':0,'long_weekend':0,'not_marked':0}
+    distribution={'present':0,'late':0,'early_arrival':0,'absent':0,'leave':0,'osd':0,
+                 'medical_rest':0,'long_weekend':0,'not_marked':0}
+    course_map={}
     for trainee in active_trainees:
         saved=by_trainee.get(str(trainee.get('id')),{})
         state=str(saved.get('status') or '').lower()
         employee_no=str(trainee.get('employee_no') or '')
         if not state:
-            if employee_no in medical_ids: state='medical_rest'
-            elif employee_no in long_weekend_ids: state='long_weekend'
-            elif employee_no in leave_ids: state='leave'
-            elif employee_no in osd_ids: state='osd'
+            if medical_ids.intersection({employee_no,str(trainee.get('id'))}): state='medical_rest'
+            elif long_weekend_ids.intersection({employee_no,str(trainee.get('id'))}): state='long_weekend'
+            elif leave_ids.intersection({employee_no,str(trainee.get('id'))}): state='leave'
+            elif osd_ids.intersection({employee_no,str(trainee.get('id'))}): state='osd'
             else: state='not_marked'
         distribution_key='leave' if state=='outdoor_leave' else state
         if distribution_key in distribution: distribution[distribution_key]+=1
+        course=str(saved.get('course_name') or trainee.get('course_name') or 'Unassigned').strip() or 'Unassigned'
+        item=course_map.setdefault(course,{'course':course,'total':0,'present':0,'late':0,'absent':0,
+          'leave':0,'osd':0,'medical_rest':0,'long_weekend':0,'not_marked':0})
+        item['total']+=1
+        if state in ('present','late','early_arrival'):
+            item['present']+=1
+            if state=='late':item['late']+=1
+        elif state=='absent':item['absent']+=1
+        elif state in ('leave','outdoor_leave'):item['leave']+=1
+        elif state=='osd':item['osd']+=1
+        elif state=='medical_rest':item['medical_rest']+=1
+        elif state=='long_weekend':item['long_weekend']+=1
+        else:item['not_marked']+=1
         live_rows.append({'trainee_id':trainee.get('id'),'employee_no':employee_no,'name':trainee.get('name'),
-          'course_name':saved.get('course_name') or trainee.get('course_name'),'platoon':trainee.get('platoon'),
-          'shift':shift,'status':state,'check_in':saved.get('check_in') or '',
-          'check_out':saved.get('check_out') or ''})
+          'course_name':course,'platoon':trainee.get('platoon'),'shift':shift,'status':state,
+          'check_in':saved.get('check_in') or '','check_out':saved.get('check_out') or ''})
     live_rows.sort(key=lambda x:(x['check_in'] or '99:99',str(x['course_name'] or '').casefold(),
                                  str(x['platoon'] or '').casefold(),str(x['name'] or '').casefold()))
     live_activity=[r for r in live_rows if r['status']!='not_marked'][:30]
+    repatriated_rows=[{'trainee_id':t.get('id'),'employee_no':str(t.get('employee_no') or ''),'name':t.get('name'),
+      'course_name':t.get('course_name') or 'Unassigned','platoon':t.get('platoon') or '',
+      'shift':shift,'status':'repatriated','check_in':'','check_out':''}
+      for t in visible_trainees if str(t.get('status') or '').lower() in ('repatriated','repatriate')]
     metrics={
-      'total_enrolled':len(trainees), 'active_enrolled':len(active_trainees),
+      'total_enrolled':len(visible_trainees), 'active_enrolled':len(active_trainees),
       'present':len(present_ids), 'absent':len(absent_ids), 'leave':len(leave_ids),
       'long_weekend':len(long_weekend_ids), 'osd':len(osd_ids),
       'medical_rest':len(medical_ids), 'repatriate':len(repatriate_ids),
@@ -1343,7 +1475,40 @@ def pts_dashboard(request:Request, date:Optional[str]=None, shift:str='Morning')
     return {'date':day,'shift':shift,'metrics':metrics,
             'course_wise':sorted(course_map.values(),key=lambda x:x['course'].lower()),
             'status_distribution':distribution,'attendance_rows':live_rows,'live_activity':live_activity,
-            'data_ready':bool(trainees),'message':None if trainees else 'No Manawan trainee roster has been imported yet.'}
+            'repatriated_rows':repatriated_rows,'demo_course_count':sum(1 for t in trainees if is_demo_course(t.get('course_name'))),
+            'data_ready':bool(visible_trainees),'message':None if visible_trainees else 'No Manawan trainee roster has been imported yet.'}
+
+
+@app.post('/api/pts/admin/remove-demo-course')
+def remove_pts_demo_course(request:Request):
+    # Explicit, super-admin-only cleanup for the accidentally-created "sdsd" course.
+    # Matching is exact after removing spaces, underscores and hyphens; real courses
+    # and unrelated trainees are never touched.
+    require_roles(request,'super_admin')
+    normalize=lambda value: re.sub(r'[\s_-]+','',str(value or '')).casefold()
+    if CLOUD_ENABLED:
+        rows=cloud_or_503(lambda:cloud.rows('pts_trainees',{'select':'id,course_name'}))
+        targets=[r for r in rows if normalize(r.get('course_name'))=='sdsd']
+        deleted_attendance=0
+        for row in targets:
+            trainee_id=str(row.get('id'))
+            removed=cloud_or_503(lambda tid=trainee_id:cloud.rest('DELETE','pts_trainee_attendance',
+                params={'trainee_id':'eq.'+tid},headers={'Prefer':'return=representation'})) or []
+            deleted_attendance+=len(removed)
+            cloud_or_503(lambda tid=trainee_id:cloud.rest('DELETE','pts_trainees',
+                params={'id':'eq.'+tid},headers={'Prefer':'return=representation'}))
+        return {'success':True,'deleted_trainees':len(targets),'deleted_attendance_records':deleted_attendance,
+                'message':f"Removed {len(targets)} exact dummy course enrollment(s)."}
+    with connection() as db:
+        rows=rows_as_dict(db.execute('SELECT id,course_name FROM pts_trainees').fetchall())
+        targets=[r for r in rows if normalize(r.get('course_name'))=='sdsd']
+        deleted_attendance=0
+        for row in targets:
+            cur=db.execute('DELETE FROM pts_trainee_attendance WHERE trainee_id=?',(row['id'],))
+            deleted_attendance+=max(0,cur.rowcount)
+            db.execute('DELETE FROM pts_trainees WHERE id=?',(row['id'],))
+    return {'success':True,'deleted_trainees':len(targets),'deleted_attendance_records':deleted_attendance,
+            'message':f"Removed {len(targets)} exact dummy course enrollment(s)."}
 
 
 @app.get('/api/pts/trainees')
@@ -2385,7 +2550,7 @@ def export(request:Request,date:Optional[str]=None,status:str='',department:str=
   rows=db.execute('''SELECT e.badge_number,e.name,e.department,d.work_date,d.status,d.clock_in,d.clock_out,
    d.late_minutes,d.work_minutes,d.source '''+frm+' ORDER BY e.name',args).fetchall()
   data=[list(row) for row in rows]
- out=io.StringIO();writer=csv.writer(out);writer.writerow(['AC-No.','Name','Department','Date','Status','Clock In','Clock Out','Late (min)','Work (min)','Source'])
+ out=io.StringIO();writer=csv.writer(out);writer.writerow(['AC-No.','Name','Branch','Date','Status','Clock In','Clock Out','Late (min)','Work (min)','Source'])
  for row in data:
   # Guard against spreadsheet formula injection on downloaded CSV
   writer.writerow(["'"+str(v) if isinstance(v,str) and v.startswith(('=','+','-','@','\t','\r')) else v for v in row])
@@ -2494,18 +2659,18 @@ def _validate_app_config(value):
 
     departments=config['departments']
     if not isinstance(departments,list) or len(departments)>100:
-        raise HTTPException(400,'Departments must be a list containing no more than 100 items.')
+        raise HTTPException(400,'Branches must be a list containing no more than 100 items.')
     seen=set()
     for department in departments:
         if not isinstance(department,dict):
-            raise HTTPException(400,'Each department must be an object.')
+            raise HTTPException(400,'Each branch must be an object.')
         name=str(department.get('name') or '').strip()
         head=str(department.get('head') or '').strip()
         if not name or len(name)>100 or len(head)>120:
-            raise HTTPException(400,'Department name is required and department fields must be within allowed lengths.')
+            raise HTTPException(400,'Branch name is required and branch fields must be within allowed lengths.')
         key=name.casefold()
         if key in seen:
-            raise HTTPException(400,'Department names must be unique.')
+            raise HTTPException(400,'Branch names must be unique.')
         seen.add(key)
         department.update({'name':name,'head':head})
 

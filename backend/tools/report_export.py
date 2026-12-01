@@ -10,7 +10,7 @@ from pathlib import Path
 from openpyxl import load_workbook
 from openpyxl.styles import Alignment
 
-HEADERS = ['No.', 'Name', 'Date', 'Timetable', 'Clock In', 'Clock Out', 'Department', 'Status']
+HEADERS = ['No.', 'Name', 'Date', 'Timetable', 'Clock In', 'Clock Out', 'Branch', 'Status']
 
 
 def _text(value):
@@ -142,7 +142,7 @@ def build_report_xlsx(template_path: str | Path, rows: list[dict], from_date: st
     sample_style = [copy(data_ws.cell(2, c)._style) for c in range(1, 9)] if data_ws.max_row >= 2 else header_style
     widths = {k: v.width for k, v in data_ws.column_dimensions.items() if v.width is not None}
     if data_ws.max_row > 1: data_ws.delete_rows(2, data_ws.max_row - 1)
-    headers = ['AC-No.', 'Name', 'Date', 'Timetable', 'Clock In', 'Clock Out', 'Absent', 'Department']
+    headers = ['AC-No.', 'Name', 'Date', 'Timetable', 'Clock In', 'Clock Out', 'Absent', 'Branch']
     for col, label in enumerate(headers, 1):
         data_ws.cell(1, col, label); data_ws.cell(1, col)._style = copy(header_style[col-1])
     for col, width in widths.items(): data_ws.column_dimensions[col].width = width
