@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="attendpro-build" content="2026-11-26-ptc-frontend-refresh-v6">
+<meta name="attendpro-build" content="2026-12-01-viewonly-nav-v4">
 <meta name="description" content="Police Training College Lahore, Manawan Campus — institutional information and the secure AttendPro trainee and staff management portal.">
 <meta name="theme-color" content="#102b3b">
 <meta property="og:title" content="Police Training College Lahore · Manawan Campus | AttendPro">
@@ -13,11 +13,11 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="icon" href="/assets/ptc-college-crest.png" type="image/png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-<link rel="stylesheet" href="/src/styles/main.css?v=2026-12-01-branch-trainee-analytics-v2">
+<link rel="stylesheet" href="/src/styles/main.css?v=2026-12-01-viewonly-nav-v4">
 
 <link rel="preload" as="image" href="/assets/ptc-manawan-hero-campus.webp" type="image/webp">
 <link rel="preload" as="image" href="/assets/ptc-manawan-login-parade.webp" type="image/webp">
-  <link rel="stylesheet" href="/src/styles/ptc-ui-enhancements.css?v=20261201-branch-trainee-analytics-v2">
+  <link rel="stylesheet" href="/src/styles/ptc-ui-enhancements.css?v=20261201-viewonly-nav-v4">
 <link rel="stylesheet" href="/src/styles/ptc-login-staff-polish.css?v=20261127-ui-polish">
 </head>
 
@@ -326,7 +326,7 @@
   <div class="sb-time" id="sbTime">--:--:--</div>
   <div class="sb-date" id="sbDate">Loading…</div>
 </div>
-<nav class="sb-nav" aria-label="AttendPro navigation">
+<nav class="sb-nav" id="standardRoleNavigation" aria-label="AttendPro navigation">
   <div class="sb-section">Main</div>
   <div class="nav-item active" onclick="showScreen('dashboard',this)" data-screen="dashboard"><span class="nav-label">Dashboard</span></div>
   <div class="nav-item" onclick="showScreen('live',this)" data-screen="live"><span class="nav-label">Live Attendance</span></div>
@@ -360,6 +360,36 @@
   <div class="nav-item" onclick="showScreen('redis',this)" data-screen="redis" title="Redis cache and scheduler monitor"><span class="nav-label">Redis &amp; Scheduler</span></div>
   <div class="nav-item" onclick="showScreen('settings',this)" data-screen="settings" data-permission="super_admin"><span class="nav-label">Settings</span></div>
   <div class="nav-item" onclick="showScreen('users',this)" data-screen="users" data-permission="super_admin"><span class="nav-label">System Users</span></div>
+</nav>
+<nav class="sb-nav vo-sidebar-nav" id="viewOnlyNavigation" aria-label="View Only navigation" style="display:none">
+  <div class="nav-item active" onclick="showScreen('dashboard',this)" data-screen="dashboard">
+    <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span class="nav-label">Dashboard</span>
+  </div>
+  <section class="sb-nav-group" data-group="view-only-trainee">
+    <button class="sb-section-toggle" type="button" aria-expanded="false" aria-controls="viewOnlyTraineeNavItems" onclick="toggleViewOnlyNavGroup('trainee')">
+      <span class="sb-section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M20 8v6m3-3h-6"/></svg></span><span class="sb-section-label">Trainee Management</span><svg class="sb-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div class="sb-nav-group-items" id="viewOnlyTraineeNavItems">
+      <div class="nav-item" onclick="showScreen('pts-trainee-leave',this)" data-screen="pts-trainee-leave"><span class="nav-label">Leave</span></div>
+      <div class="nav-item" onclick="showScreen('pts-trainee-osd',this)" data-screen="pts-trainee-osd"><span class="nav-label">OSD</span></div>
+      <div class="nav-item" onclick="showScreen('pts-trainee-osd-permission',this)" data-screen="pts-trainee-osd-permission"><span class="nav-label">OSD Permission</span></div>
+    </div>
+  </section>
+  <section class="sb-nav-group" data-group="view-only-staff">
+    <button class="sb-section-toggle" type="button" aria-expanded="false" aria-controls="viewOnlyStaffNavItems" onclick="toggleViewOnlyNavGroup('staff')">
+      <span class="sb-section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span class="sb-section-label">Staff Management</span><svg class="sb-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div class="sb-nav-group-items" id="viewOnlyStaffNavItems">
+      <div class="nav-item" onclick="showScreen('employees',this)" data-screen="employees"><span class="nav-label">All Staff</span></div>
+      <div class="nav-item" onclick="showScreen('pts-staff-osd',this)" data-screen="pts-staff-osd"><span class="nav-label">OSD</span></div>
+      <div class="nav-item" onclick="showScreen('pts-staff-leave',this)" data-screen="pts-staff-leave"><span class="nav-label">OSD Permission</span></div>
+      <div class="nav-item" onclick="showScreen('pts-staff-osd-permanent',this)" data-screen="pts-staff-osd-permanent"><span class="nav-label">OSD Permanent</span></div>
+      <div class="nav-item" onclick="showScreen('pts-duty-rest',this)" data-screen="pts-duty-rest"><span class="nav-label">Duty Rest</span></div>
+    </div>
+  </section>
+  <div class="nav-item" onclick="showScreen('reports',this)" data-screen="reports">
+    <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 14 4-4 4 3 6-8"/></svg><span class="nav-label">Reports</span>
+  </div>
 </nav>
 <div class="sb-bottom">
   <div class="sb-user">
@@ -448,15 +478,15 @@
 <div class="pts-dashboard-toolbar staff-dashboard-toolbar"><label>Attendance date <input type="date" id="staffDashboardDate" onchange="loadStaffDashboardFilters()"></label><label>Shift <select id="staffDashboardShift" onchange="loadStaffDashboardFilters()"><option value="">All Shifts</option><option value="Morning">Morning</option><option value="General">General</option><option value="Evening">Evening</option></select></label><button class="btn btn-outline btn-sm" type="button" onclick="loadRealData(true)">↻ Refresh</button></div>
 <div class="kpi-grid">
   <div class="kpi-card kpi-blue" onclick="showScreen('employees',document.querySelector('[data-screen=employees]'))">
-    <div class="kpi-top"><span class="kpi-label">Total PTS Staff</span><div class="kpi-icon">👥</div></div>
+    <div class="kpi-top"><span class="kpi-label">Total Staff</span><div class="kpi-icon">👥</div></div>
     <div class="kpi-value" id="kpiTotal">0</div><div class="kpi-sub">Loading staff records…</div>
   </div>
   <div class="kpi-card kpi-green" onclick="showScreen('live',document.querySelector('[data-screen=live]'));setLiveFilter('Present')">
-    <div class="kpi-top"><span class="kpi-label">Present Today</span><div class="kpi-icon">✅</div></div>
+    <div class="kpi-top"><span class="kpi-label">Present</span><div class="kpi-icon">✅</div></div>
     <div class="kpi-value" id="kpiPresent">0</div><div class="kpi-sub">Loading attendance…</div>
   </div>
   <div class="kpi-card kpi-red" onclick="showScreen('live',document.querySelector('[data-screen=live]'));setLiveFilter('Absent')">
-    <div class="kpi-top"><span class="kpi-label">Absent Today</span><div class="kpi-icon">❌</div></div>
+    <div class="kpi-top"><span class="kpi-label">Absent</span><div class="kpi-icon">❌</div></div>
     <div class="kpi-value" id="kpiAbsent">0</div><div class="kpi-sub">Loading attendance…</div>
   </div>
   <div class="kpi-card kpi-amber" onclick="showScreen('live',document.querySelector('[data-screen=live]'));setLiveFilter('Late')">
@@ -504,7 +534,7 @@
 <div id="dashboardDevices"><div class="device-mini-card"><div class="device-mini-icon">👁</div><div class="device-mini-info"><div class="device-mini-name">ZKTeco uFace 800</div><div class="device-mini-model">Status loading…</div></div></div></div>
 <div class="grid3">
   <div class="card">
-    <div class="card-hdr"><span class="card-title">Today's Attendance Distribution</span></div>
+    <div class="card-hdr"><span class="card-title">Overall Attendance Distribution</span></div>
     <div class="donut-wrap">
       <svg width="230" height="230" viewBox="0 0 110 110" role="img" aria-label="Attendance distribution by status">
         <circle cx="55" cy="55" r="40" fill="none" stroke="#e2e8f0" stroke-width="16"/>
@@ -549,6 +579,23 @@
   <div id="staffCategoryDonutGrid" class="pts-donut-grid"><div class="access-help">Loading category visuals…</div></div>
   <div class="card-hdr" style="margin-top:18px"><span class="card-title">Category-wise Daily Statement</span></div>
   <div class="tbl-wrap"><table><thead><tr><th>Sr. No.</th><th>Category</th><th>Total Staff</th><th>Present</th><th>Absent</th><th>Leave</th><th>Duty Rest</th><th>OSD</th><th>Shift Duty</th><th>Not Processed</th></tr></thead><tbody id="staffCategoryStatementTbody"><tr><td colspan="10">Loading category statement…</td></tr></tbody></table></div>
+</section>
+<section class="card pts-analytics-panel" style="margin-top:14px">
+  <div class="card-hdr"><span class="card-title">Shift-wise Daily Attendance</span><span class="access-help">Click a shift or status to filter staff below</span></div>
+  <div id="staffShiftDonutGrid" class="pts-donut-grid pts-donut-grid-compact"><div class="access-help">Loading shift visuals…</div></div>
+</section>
+<section class="card pts-analytics-panel staff-dashboard-search-panel" id="staffDashboardEmployeeSearchPanel" style="margin-top:14px">
+  <div class="card-hdr"><span class="card-title" id="staffDashboardEmployeeSearchTitle">Staff List — Previous Day</span><span class="access-help" id="staffDashboardEmployeeSearchCount">Loading staff…</span></div>
+  <div class="vo-table-filters staff-dashboard-search-filters">
+    <input class="f-input" type="search" id="staffDashboardEmployeeSearch" placeholder="Search employee name or ID…" oninput="renderStaffDashboardEmployeeSearch()" autocomplete="off">
+    <select class="f-input" id="staffDashboardBranchFilter" onchange="renderStaffDashboardEmployeeSearch()"><option value="">All Branches</option></select>
+    <select class="f-input" id="staffDashboardCategoryFilter" onchange="renderStaffDashboardEmployeeSearch()"><option value="">All Categories</option></select>
+    <select class="f-input" id="staffDashboardShiftFilter" onchange="renderStaffDashboardEmployeeSearch()"><option value="">All Shifts</option></select>
+    <select class="f-input" id="staffDashboardStatusFilter" onchange="renderStaffDashboardEmployeeSearch()"><option value="">All Statuses</option><option value="present">Present</option><option value="absent">Absent</option><option value="leave">Leave</option><option value="on_leave">Leave</option><option value="outdoor_leave">Outdoor Leave</option><option value="osd">OSD</option><option value="duty_rest">Duty Rest</option><option value="shift_duty">Shift Duty</option><option value="unknown">Not Processed</option></select>
+    <button class="btn btn-outline btn-sm" type="button" onclick="clearStaffDashboardEmployeeFilters()">Clear Filters</button>
+  </div>
+  <div class="tbl-wrap"><table><thead><tr><th>Employee ID</th><th>Employee Name</th><th>Branch</th><th>Category</th><th>Shift</th><th>Check In</th><th>Check Out</th><th>Status</th></tr></thead><tbody id="staffDashboardEmployeeTbody"><tr><td colspan="8">Loading staff list…</td></tr></tbody></table></div>
+  <div id="staffDashboardEmployeePagination" class="pagination"></div>
 </section>
 <div class="grid2">
   <div class="card">
@@ -652,6 +699,7 @@
     <div class="vo-table-filters">
       <input class="f-input" type="search" id="viewOnlySearch" placeholder="Search employee name, ID or branch…" oninput="renderViewOnlyAttendance()" autocomplete="off">
       <select class="f-input" id="viewOnlyBranchFilter" onchange="renderViewOnlyAttendance()"><option value="">All Branches</option></select>
+      <select class="f-input" id="viewOnlyShiftFilter" onchange="renderViewOnlyAttendance()"><option value="">All Shifts</option></select>
       <select class="f-input" id="viewOnlyStatusFilter" onchange="renderViewOnlyAttendance()"><option value="">All Attendance Statuses</option><option value="present">Present</option><option value="late">Late</option><option value="early_arrival">Early Arrival</option><option value="absent">Absent</option><option value="on_leave">On Leave</option><option value="osd">OSD</option><option value="duty_rest">Duty Rest</option><option value="shift_duty">Shift Duty</option><option value="not_checked_in">Not Checked In</option></select>
     </div>
     <div class="tbl-wrap"><table><thead><tr><th>Employee ID</th><th>Employee Name</th><th>Branch</th><th>Category</th><th>Shift</th><th>Check In</th><th>Check Out</th><th>Status</th></tr></thead>
@@ -711,6 +759,10 @@
 <div id="screen-pts-trainee-osd" class="screen pts-record-screen" data-record-type="osd" data-person-type="trainee">
   <div class="page-hdr"><div><div class="page-title">Trainee OSD / Permission</div><div class="page-sub">Manage official duty and short-period permissions for trainees.</div></div><div class="access-actions"><button class="btn btn-outline" onclick="downloadPtsRecordTemplate('osd')">↓ Download Template</button><button data-permission="attendance_edit" class="btn btn-outline" onclick="document.getElementById('ptsTraineeOsdImportInput').click()">↑ Import Excel</button><button data-permission="attendance_edit" class="btn btn-primary" onclick="openPtsRecordModal('osd','trainee')">＋ Add OSD / Permission</button><input id="ptsTraineeOsdImportInput" type="file" accept=".xlsx,.csv" hidden onchange="importPtsRecords(this,'osd','trainee')"></div></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Employee ID</th><th>Name</th><th>Course / Platoon</th><th>Reason</th><th>Duty Place</th><th>Start</th><th>End</th><th>Status</th><th>Actions</th></tr></thead><tbody id="ptsTraineeOsdTbody"><tr><td colspan="9">Loading records…</td></tr></tbody></table></div></div>
+</div>
+<div id="screen-pts-trainee-osd-permission" class="screen pts-record-screen" data-record-type="leave" data-person-type="trainee" data-view-only-only>
+  <div class="page-hdr"><div><div class="page-title">Trainee OSD Permission</div><div class="page-sub">Read-only OSD permission records for trainees.</div></div></div>
+  <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Employee ID</th><th>Name</th><th>Course / Platoon</th><th>Permission Type</th><th>Start</th><th>End</th><th>Status</th><th>Actions</th></tr></thead><tbody id="ptsTraineeOsdPermissionTbody"><tr><td colspan="8">Loading OSD permission records…</td></tr></tbody></table></div></div>
 </div>
 <div id="screen-pts-staff-leave" class="screen pts-record-screen" data-record-type="leave" data-person-type="staff">
   <div class="page-hdr"><div><div class="page-title">PTS Staff Leave</div><div class="page-sub">Manage leave records for Police Training College Lahore staff.</div></div><div class="access-actions"><button class="btn btn-outline" onclick="downloadPtsRecordTemplate('leave')">↓ Download Template</button><button data-permission="attendance_edit" class="btn btn-outline" onclick="document.getElementById('ptsStaffLeaveImportInput').click()">↑ Import Excel</button><button data-permission="attendance_edit" class="btn btn-primary" onclick="openPtsRecordModal('leave','staff')">＋ Add Staff Leave</button><input id="ptsStaffLeaveImportInput" type="file" accept=".xlsx,.csv" hidden onchange="importPtsRecords(this,'leave','staff')"></div></div>
@@ -802,6 +854,7 @@
 <div class="filters">
  <input class="f-input" type="search" id="empSearch" autocomplete="off" placeholder="🔍 Search employee name, ID or branch…" oninput="onEmployeeSearch()">
  <select class="f-input" id="empDept" onchange="empPage=1;renderEmployees()"><option value="">All Branches</option></select>
+ <select class="f-input" id="empShift" data-view-only-only onchange="empPage=1;renderEmployees()"><option value="">All Shifts</option></select>
  <select class="f-input" id="empStatus" onchange="empPage=1;renderEmployees()"><option value="">All Status</option><option>Active</option><option>Inactive</option></select>
  <button class="btn btn-outline btn-sm" onclick="clearEmployeeFilters()">✕ Clear Filters</button>
 </div>
@@ -925,6 +978,7 @@
 <!-- ═══════════════════ REPORTS ═══════════════════ -->
 <div id="screen-reports" class="screen">
 <div class="page-hdr"><div class="page-title">Reports & Exports</div><div class="page-sub">Generate, preview, and print attendance reports</div></div>
+<div id="standardReportsContent">
 <div class="grid2" style="align-items:start">
   <div>
     <div class="card" style="margin-bottom:14px">
@@ -942,12 +996,13 @@
       <div class="form-group"><label class="form-label">Branch</label>
         <select class="form-input" id="rptDept"><option value="">All Branches</option></select>
       </div>
+      <div class="form-group"><label class="form-label">Shift</label><select class="form-input" id="rptShift"><option value="">All Shifts</option></select></div>
       <div class="form-group"><label class="form-label">Employee (Optional)</label><select class="form-input" id="rptEmployee"><option value="">All Employees</option></select></div>
       <div style="display:flex;gap:8px">
         <button class="btn btn-primary" style="flex:1" onclick="showReportPreview()">Preview Report</button>
         <button class="btn btn-outline" onclick="printApReport()">🖨 Print</button>
       </div>
-      <div class="access-help" style="margin-top:10px">Generate a report using the selected dates. Edit permitted attendance cells in the preview, then choose Save Changes to Supabase. Original biometric data is never changed.</div>
+      <div class="access-help" id="reportEditHelp" style="margin-top:10px">Generate a report using the selected dates. Edit permitted attendance cells in the preview, then choose Save Changes to Supabase. Original biometric data is never changed.</div>
       <div class="access-actions" style="margin-top:10px">
         <button type="button" class="btn btn-outline btn-sm" onclick="ensureApReportExport('csv')">Export CSV</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="ensureApReportExport('xlsx')">Export Editable Excel</button>
@@ -960,8 +1015,8 @@
       <div class="card-title" style="margin-bottom:12px">Quick Reports</div>
       <div style="display:flex;flex-direction:column;gap:6px">
         <button class="btn btn-outline" style="justify-content:flex-start" onclick="runQuickReport('today')">📋 Today's Attendance Register</button>
-        <button class="btn btn-outline" style="justify-content:flex-start" onclick="runQuickReport('week')">📅 This Week Summary</button>
-        <button class="btn btn-outline" style="justify-content:flex-start" onclick="runQuickReport('late')">🚨 Late Arrivals — Current Data Month</button>
+        <button class="btn btn-outline" style="justify-content:flex-start" data-view-only-hide onclick="runQuickReport('week')">📅 This Week Summary</button>
+        <button class="btn btn-outline" style="justify-content:flex-start" data-view-only-hide onclick="runQuickReport('late')">🚨 Late Arrivals — Current Data Month</button>
         <button class="btn btn-outline" style="justify-content:flex-start" onclick="runQuickReport('missing_checkout')">⚠ Missing Check-outs</button>
         <button class="btn btn-outline" style="justify-content:flex-start" onclick="runQuickReport('department')">🏢 Branch Summary</button>
       </div>
@@ -989,6 +1044,47 @@
 </div>
 <!-- Dedicated print surface: populated from the filtered attendance source rows. -->
 <div class="print-only" id="printLayout" aria-hidden="true"><div id="printTemplateRoot"></div></div>
+</div>
+<div id="viewOnlyReportsContent" class="vo-report-screen" style="display:none">
+  <div class="vo-report-toolbar">
+    <div><h2>Attendance &amp; Absence Reports</h2><p>Trainee / Staff attendance, Custom Shift Duty, Long Weekend and Continuous Absence reporting center.</p></div>
+    <div class="vo-report-actions">
+      <button type="button" class="btn btn-outline btn-sm" onclick="loadViewOnlyReport(true)">↻ Refresh</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="printViewOnlyReport()">▣ Print / PDF</button>
+      <button type="button" class="btn btn-primary btn-sm" onclick="exportViewOnlyReportXlsx()">⇩ Export Excel</button>
+    </div>
+  </div>
+  <div class="vo-report-banner">
+    <div><strong id="voReportBannerTitle">Trainee Morning Attendance Report</strong><small>Reports reload automatically upon changing filters. Active filters are preserved in Excel exports and Print/PDF views.</small></div>
+    <span class="vo-auto-pill">✓ Auto Load</span>
+  </div>
+  <div class="card vo-report-filter-card">
+    <div class="vo-report-filter-grid">
+      <label>Report Type<select class="f-input" id="voReportType" onchange="loadViewOnlyReport(true)">
+        <option value="trainee_morning">Trainee Morning Report</option>
+        <option value="trainee_evening">Trainee Evening Report</option>
+        <option value="staff_morning">Staff Morning Report</option>
+        <option value="staff_evening">Staff Evening Report</option>
+        <option value="custom_shift_duty">Custom Shift Duty Attendance</option>
+        <option value="trainee_long_weekend">Trainee Long Weekend / Deputation</option>
+        <option value="continuous_absence">Continuous Absence / Return</option>
+      </select></label>
+      <label>Attendance Date<input class="f-input" type="date" id="voReportDate" disabled></label>
+      <label><span id="voReportGroupLabel">Course</span><select class="f-input" id="voReportGroupFilter" onchange="renderViewOnlyReport()"><option value="">All Courses</option></select></label>
+      <label><span id="voReportSubgroupLabel">Platoon</span><select class="f-input" id="voReportSubgroupFilter" onchange="renderViewOnlyReport()"><option value="">All Platoons</option></select></label>
+      <label>Attendance<select class="f-input" id="voReportStatusFilter" onchange="renderViewOnlyReport()"><option value="">All Statuses</option><option value="present">Present</option><option value="late">Late</option><option value="early_arrival">Early Arrival</option><option value="absent">Absent</option><option value="on_leave">Leave</option><option value="osd">OSD</option><option value="duty_rest">Duty Rest</option><option value="shift_duty">Shift Duty</option><option value="medical_rest">Medical Rest</option><option value="long_weekend">Long Weekend</option><option value="repatriated">Repatriated</option><option value="not_marked">Not Marked</option></select></label>
+      <label>Timing<select class="f-input" id="voReportTimingFilter" onchange="renderViewOnlyReport()"><option value="">All Timing</option><option value="in_time">In Time</option><option value="late">Late</option><option value="early">Early</option><option value="no_timetable">No Timetable</option></select></label>
+      <label class="vo-report-search">Employee Search<input class="f-input" type="search" id="voReportEmployeeSearch" placeholder="Employee ID/Cap No. or Name" oninput="renderViewOnlyReport()" autocomplete="off"></label>
+      <div class="vo-report-filter-actions"><button type="button" class="btn btn-outline btn-sm" onclick="resetViewOnlyReportFilters()">↺ Reset Filters</button><span>Loading Mode <strong>Automatic</strong></span></div>
+    </div>
+  </div>
+  <div class="vo-report-meta"><span>Report:</span><strong id="voReportPersonTag">TRAINEES</strong><strong id="voReportShiftTag">MORNING</strong><span id="voReportDateTag">—</span><span id="voReportCountTag">0 records</span></div>
+  <div class="vo-report-summary-grid" id="voReportSummaryCards"><div class="vo-report-summary-card"><span>Total</span><strong>—</strong></div></div>
+  <div class="card vo-report-table-card">
+    <div class="card-hdr"><span class="card-title" id="voReportTableTitle">Trainee Morning Attendance Report</span><span class="access-help" id="voReportRowCount">Loading report rows…</span></div>
+    <div class="tbl-wrap"><table class="vo-report-table"><thead><tr><th>Sr. No.</th><th>Employee ID / Cap No.</th><th>Name</th><th id="voReportGroupHead">Course</th><th id="voReportSubgroupHead">Platoon</th><th>Shift</th><th>Check In</th><th>Check Out</th><th>Attendance</th></tr></thead><tbody id="voReportTbody"><tr><td colspan="9">Loading report data…</td></tr></tbody></table></div>
+  </div>
+</div>
 </div>
 
 <!-- ═══════════════════ DEVICE STATUS ═══════════════════ -->
@@ -1432,7 +1528,7 @@
 <div id="apActionDialog" role="dialog" aria-modal="true" aria-labelledby="apDialogTitle"><div class="ap-dialog-box"><h3 id="apDialogTitle" style="font-size:17px;margin-bottom:10px">Confirm action</h3><div id="apDialogMessage" style="font-size:13px"></div><div id="apDialogInputWrap" style="display:none"><input id="apDialogInput" type="text" autocomplete="off"></div><div class="ap-dialog-actions"><button type="button" id="apDialogCancel" class="btn btn-outline">Cancel</button><button type="button" id="apDialogOK" class="btn btn-primary">Continue</button></div></div></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="/src/js/attendpro-app.js?v=2026-12-01-branch-trainee-analytics-v2"></script>
+<script src="/src/js/attendpro-app.js?v=2026-12-01-viewonly-nav-v4"></script>
 
 <script src="/src/js/public-landing.js?v=2026-11-26-ptc-frontend-refresh-v6"></script>
 

@@ -95,7 +95,7 @@ def test_redis_monitor_defines_cloud_enabled_before_rendering_details():
     assert 'const cloudIsEnabled=monitorBool(cloud.enabled);' in monitor
     assert 'cloudEnabled?' not in monitor
     assert 'Promise.allSettled' in JS
-    assert 'window.ATTENDPRO_BUILD = "2026-12-01-branch-trainee-analytics-v2"' in JS
+    assert 'window.ATTENDPRO_BUILD = "2026-12-01-viewonly-nav-v4"' in JS
 
 
 def test_view_only_dashboard_has_clickable_read_only_analytics_and_branch_labels():
@@ -127,3 +127,101 @@ def test_staff_trainee_branch_and_view_only_dashboard_visual_contract():
     for marker in ('renderDashboardDonutCards','renderStaffDashboardAnalytics',
                    'loadViewOnlyTraineeDashboard','openDashboardChartDetails','removePtsDemoCourse'):
         assert marker in js
+
+
+def test_view_only_sidebar_has_only_the_four_requested_top_level_items():
+    doc=BeautifulSoup(HTML,'html.parser')
+    nav=doc.find(id='viewOnlyNavigation')
+    assert nav is not None
+    direct_items=[x.get_text(' ',strip=True) for x in nav.find_all(class_='nav-item',recursive=False)]
+    group_titles=[x.select_one('.sb-section-label').get_text(' ',strip=True) for x in nav.select(':scope > .sb-nav-group')]
+    assert direct_items==['Dashboard','Reports']
+    assert group_titles==['Trainee Management','Staff Management']
+    trainee=[x.get_text(' ',strip=True) for x in nav.select('#viewOnlyTraineeNavItems > .nav-item')]
+    staff=[x.get_text(' ',strip=True) for x in nav.select('#viewOnlyStaffNavItems > .nav-item')]
+    assert trainee==['Leave','OSD','OSD Permission']
+    assert staff==['All Staff','OSD','OSD Permission','OSD Permanent','Duty Rest']
+
+
+def test_dashboard_has_branch_shift_visuals_and_inline_employee_search():
+    doc=BeautifulSoup(HTML,'html.parser')
+    assert doc.find(id='staffBranchDonutGrid') is not None
+    assert doc.find(id='staffShiftDonutGrid') is not None
+    assert doc.find(id='staffCategoryDonutGrid') is not None
+    assert doc.find(id='staffDashboardEmployeeTbody') is not None
+    assert doc.find(id='staffDashboardBranchFilter') is not None
+    assert doc.find(id='staffDashboardShiftFilter') is not None
+    assert doc.find(id='viewOnlyShiftFilter') is not None
+    assert 'function renderStaffDashboardEmployeeSearch()' in JS
+    assert "groupKind==='shift'" in JS
+
+
+def test_view_only_reports_and_record_screens_are_enabled_read_only():
+    assert "'dashboard','employees','pts-trainee-leave','pts-trainee-osd','pts-trainee-osd-permission'" in JS
+    assert "'pts-staff-osd','pts-staff-leave','pts-staff-osd-permanent','pts-duty-rest','reports'" in JS
+    assert "apiJSON('/api/pts/attendance/history?" in JS
+    assert "apiJSON('/api/pts/records?" in JS
+    assert "This page is not available to the View Only account." in JS
+    assert 'data-view-only-hide' in HTML
+
+
+def test_department_is_not_a_visible_label():
+    doc=BeautifulSoup(HTML,'html.parser')
+    visible=doc.get_text(' ',strip=True).casefold()
+    assert 'department' not in visible
+
+
+def test_view_only_reports_resemble_the_pts_attendance_absence_report_screen():
+    doc=BeautifulSoup(HTML,'html.parser')
+    assert doc.find(id='standardReportsContent') is not None
+    view=doc.find(id='viewOnlyReportsContent')
+    assert view is not None
+    for element_id in ['voReportType','voReportDate','voReportGroupFilter','voReportSubgroupFilter',
+                       'voReportStatusFilter','voReportTimingFilter','voReportEmployeeSearch',
+                       'voReportSummaryCards','voReportTbody']:
+        assert view.find(id=element_id) is not None
+    visible=view.get_text(' ',strip=True)
+    assert 'Attendance & Absence Reports' in visible
+    assert 'Refresh' in visible and 'Print / PDF' in visible and 'Export Excel' in visible
+    assert 'Trainee Morning Report' in visible and 'Staff Morning Report' in visible
+    assert 'Custom Shift Duty Attendance' in visible
+    assert 'Continuous Absence / Return' in visible
+
+
+def test_view_only_report_filters_load_and_export_previous_day_data():
+    assert 'async function loadViewOnlyReport(force=false)' in JS
+    assert "apiJSON('/api/pts/dashboard?'+new URLSearchParams({date,shift})" in JS
+    assert "function exportViewOnlyReportXlsx()" in JS
+    assert "function printViewOnlyReport()" in JS
+    assert "if(isViewOnly){" in JS and "loadViewOnlyReport(true);" in JS
+
+
+def test_view_only_sidebar_is_forced_for_view_only_role_only():
+    assert "document.body.classList.toggle('role-view-only',isViewOnly)" in JS
+    css=(ROOT/'frontend'/'src'/'styles'/'ptc-ui-enhancements.css').read_text()
+    assert 'body.role-view-only #standardRoleNavigation{display:none!important}' in css
+    assert 'body.role-view-only #viewOnlyNavigation{display:flex!important}' in css
+    assert "body:not(.role-view-only) #viewOnlyNavigation{display:none!important}" in css
+
+
+def test_view_only_staff_directory_is_read_only_and_uses_real_snapshot_rows():
+    doc=BeautifulSoup(HTML,'html.parser')
+    nav=doc.find(id='viewOnlyNavigation')
+    assert nav.select_one('#viewOnlyStaffNavItems [data-screen="employees"]') is not None
+    assert doc.find(id='empShift') is not None
+    assert 'function renderViewOnlyStaffDirectory()' in JS
+    assert 'viewOnlyRows.filter(r=>' in JS
+    assert 'openViewOnlyEmployeeDetail(${id})' in JS
+    assert "if(currentUser?.role==='view_only'){renderViewOnlyStaffDirectory();return;}" in JS
+
+
+def test_view_only_trainee_leave_and_osd_permission_are_separate_read_only_screens():
+    doc=BeautifulSoup(HTML,'html.parser')
+    assert doc.find(id='screen-pts-trainee-leave') is not None
+    permission=doc.find(id='screen-pts-trainee-osd-permission')
+    assert permission is not None and permission.get('data-view-only-only') is not None
+    assert permission.find(id='ptsTraineeOsdPermissionTbody') is not None
+    assert "loadPtsRecords('leave','trainee',isViewOnly?'leave_only':'')" in JS
+    assert "loadPtsRecords('leave','trainee','osd_permission')" in JS
+    assert "label.includes('osd permission')" in JS
+    assert "loadPtsRecords('leave','staff',isViewOnly?'osd_permission':'')" in JS
