@@ -1261,7 +1261,7 @@ async function loadPtsRecords(recordType,personType,viewFilter=''){
   const idMap={
     'leave-trainee':'ptsTraineeLeaveTbody','osd-trainee':'ptsTraineeOsdTbody',
     'osd_permission-trainee':'ptsTraineeOsdPermissionTbody',
-    'leave-staff':'ptsStaffLeaveTbody','osd_permission-staff':'ptsStaffLeaveTbody',
+    'leave-staff':'ptsStaffLeaveTbody','osd_permission-staff':'ptsStaffOsdPermissionTbody',
     'osd-staff':'ptsStaffOsdTbody','osd_permanent-staff':'ptsStaffOsdPermanentTbody',
     'duty_rest-staff':'ptsDutyRestTbody'
   };
@@ -1284,7 +1284,7 @@ async function loadPtsRecords(recordType,personType,viewFilter=''){
       const identity=`<td><strong>${escapeHtml(row.person_id)}</strong></td><td>${escapeHtml(row.person_name)}</td>`;
       const context=personType==='trainee'?`<td>${escapeHtml(row.course_name||'—')} / ${escapeHtml(row.platoon||'—')}</td>`:`<td>${escapeHtml(row.staff_category||'—')} / ${escapeHtml(row.staff_branch||'—')}</td>`;
       const status=`<td><span class="badge ${row.status==='approved'?'b-green':row.status==='rejected'?'b-red':'b-amber'}">${escapeHtml(row.status||'pending')}</span></td>`;
-      const actions=(row.status==='pending')?`<td><div class="access-actions"><button class="btn btn-outline btn-sm" data-permission="attendance_edit" onclick="updatePtsRecordStatus('${recordType}',${Number(row.id)},'approved','${personType}')">Approve</button><button class="btn btn-outline btn-sm" data-permission="attendance_edit" onclick="updatePtsRecordStatus('${recordType}',${Number(row.id)},'rejected','${personType}')">Reject</button></div></td>`:'<td>—</td>';
+      const actions=(row.status==='pending')?`<td><div class="access-actions"><button class="btn btn-outline btn-sm" data-permission="attendance_edit" onclick="updatePtsRecordStatus('${recordType}',${Number(row.id)},'approved','${personType}','${viewFilter}')">Approve</button><button class="btn btn-outline btn-sm" data-permission="attendance_edit" onclick="updatePtsRecordStatus('${recordType}',${Number(row.id)},'rejected','${personType}','${viewFilter}')">Reject</button></div></td>`:'<td>—</td>';
       if(recordType==='leave')return`<tr>${identity}${context}<td>${escapeHtml(row.leave_type||row.reason||'—')}</td><td>${ptsFormatDate(row.start_at)}</td><td>${ptsFormatDate(row.end_at)}</td>${status}${actions}</tr>`;
       if(recordType==='osd'||recordType==='osd_permanent')return`<tr>${identity}${context}<td>${escapeHtml(row.reason||'—')}</td><td>${escapeHtml(row.duty_place||'—')}</td><td>${ptsFormatDate(row.start_at)}</td><td>${ptsFormatDate(row.end_at)}</td>${status}${actions}</tr>`;
       return`<tr>${identity}${context}<td>${ptsFormatDate(row.start_at)}</td><td>${ptsFormatDate(row.end_at)}</td><td>${escapeHtml(row.reason||'Duty Rest')}</td>${status}${actions}</tr>`;
@@ -1292,9 +1292,9 @@ async function loadPtsRecords(recordType,personType,viewFilter=''){
     applyRolePermissions();
   }catch(e){if(body)body.innerHTML=`<tr><td colspan="${colSpan}">${escapeHtml(englishMessage(e.message))}</td></tr>`;}
 }
-async function updatePtsRecordStatus(recordType,recordId,status,personType){
+async function updatePtsRecordStatus(recordType,recordId,status,personType,viewFilter=''){
   if(!roleAllowed('attendance_edit')){notify('Supervisor or Super Admin permission is required.','error');return;}
-  try{await apiJSON('/api/pts/records/'+recordType+'/'+recordId,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});notify('Record status updated.','success');if(recordType==='leave'&&document.getElementById('screen-leave')?.classList.contains('active'))await loadLeaveManagement();else await loadPtsRecords(recordType,personType);await loadPtsDashboard();if(personType==='staff')await loadRealData(true);}
+  try{await apiJSON('/api/pts/records/'+recordType+'/'+recordId,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});notify('Record status updated.','success');if(recordType==='leave'&&document.getElementById('screen-leave')?.classList.contains('active'))await loadLeaveManagement();else await loadPtsRecords(recordType,personType,viewFilter);await loadPtsDashboard();if(personType==='staff')await loadRealData(true);}
   catch(e){notify('Could not update record: '+e.message,'error');}
 }
 async function loadLeaveManagement(){
@@ -1456,7 +1456,7 @@ async function savePtsRecord(event){
 
 // ── NAVIGATION ──────────────────────────────────────────────────────────────
 function showScreen(name,el){
-  if(currentUser?.role==='view_only'&&!new Set(['dashboard','live','trainees','pts-trainee-attendance','employees','pts-trainee-leave','pts-trainee-osd','pts-trainee-osd-permission','pts-staff-osd','pts-staff-leave','pts-staff-osd-permanent','pts-duty-rest','leave','records','discrepancies','reports']).has(name)){notify('This system page is reserved for administrators.','error');return;}
+  if(currentUser?.role==='view_only'&&!new Set(['dashboard','live','trainees','pts-trainee-attendance','employees','pts-trainee-leave','pts-trainee-osd','pts-trainee-osd-permission','pts-staff-osd','pts-staff-osd-permission','pts-staff-leave','pts-staff-osd-permanent','pts-duty-rest','leave','records','discrepancies','reports']).has(name)){notify('This system page is reserved for administrators.','error');return;}
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   const screen=document.getElementById('screen-'+name);if(!screen)return;
@@ -1470,6 +1470,7 @@ function showScreen(name,el){
   if(name==='pts-trainee-leave')loadPtsRecords('leave','trainee');
   if(name==='pts-trainee-osd')loadPtsRecords('osd','trainee');
   if(name==='pts-staff-leave')loadPtsRecords('leave','staff');
+  if(name==='pts-staff-osd-permission')loadPtsRecords('leave','staff','osd_permission');
   if(name==='pts-staff-osd')loadPtsRecords('osd','staff');
   if(name==='pts-staff-osd-permanent')loadPtsRecords('osd_permanent','staff');
   if(name==='pts-duty-rest')loadPtsRecords('duty_rest','staff');
@@ -2147,7 +2148,8 @@ function setViewOnlyRecordPageTitle(name,isViewOnly){
     'pts-trainee-leave':['Trainee Leave','Read-only trainee leave records.'],
     'pts-trainee-osd':['Trainee OSD','Read-only trainee OSD records.'],
     'pts-trainee-osd-permission':['Trainee OSD Permission','Read-only trainee OSD permission records.'],
-    'pts-staff-osd':['Staff OSD','Read-only staff OSD records.'],
+    'pts-staff-osd':['Staff OSD / Permission','Read-only staff OSD and permission records.'],
+    'pts-staff-osd-permission':['Staff OSD Permission','Read-only staff OSD permission records.'],
     'pts-staff-leave':['Staff Leave','Read-only staff leave records.'],
     'pts-staff-osd-permanent':['Staff OSD Permanent','Read-only permanent OSD records for staff.'],
     'pts-duty-rest':['Staff Duty Rest','Read-only staff duty-rest records.']
@@ -2159,21 +2161,21 @@ function setViewOnlyRecordPageTitle(name,isViewOnly){
     if(title)title.textContent=title.dataset.defaultTitle||title.textContent;
     if(subtitle)subtitle.textContent=subtitle.dataset.defaultText||subtitle.textContent;
   }
-  if(isViewOnly&&(name==='pts-trainee-osd-permission'||name==='pts-staff-leave')){
+  if(isViewOnly&&(name==='pts-trainee-osd-permission'||name==='pts-staff-osd-permission')){
     const th=screen.querySelector('table thead th:nth-child(4)');if(th){if(!th.dataset.defaultText)th.dataset.defaultText=th.textContent;th.textContent='Permission Type';}
-  }else if(name==='pts-trainee-osd-permission'||name==='pts-staff-leave'){
+  }else if(name==='pts-trainee-osd-permission'||name==='pts-staff-osd-permission'){
     const th=screen.querySelector('table thead th:nth-child(4)');if(th&&th.dataset.defaultText)th.textContent=th.dataset.defaultText;
   }
 }
 function showScreen(name,el) {
   const isViewOnly=currentUser?.role==='view_only';
-  const viewOnlyScreens=new Set(['dashboard','live','trainees','pts-trainee-attendance','employees','pts-trainee-leave','pts-trainee-osd','pts-trainee-osd-permission','pts-staff-osd','pts-staff-leave','pts-staff-osd-permanent','pts-duty-rest','leave','records','discrepancies','reports']);
+  const viewOnlyScreens=new Set(['dashboard','live','trainees','pts-trainee-attendance','employees','pts-trainee-leave','pts-trainee-osd','pts-trainee-osd-permission','pts-staff-osd','pts-staff-osd-permission','pts-staff-leave','pts-staff-osd-permanent','pts-duty-rest','leave','records','discrepancies','reports']);
   if(isViewOnly&&!viewOnlyScreens.has(name)){notify('This system page is reserved for administrators.','error');return;}
   const target=document.getElementById('screen-'+name);if(!target)return;
   document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(x=>x.classList.remove('active'));
   target.classList.add('active');
-  const navRoot=document.getElementById('standardRoleNavigation');
+  const navRoot=document.getElementById(isViewOnly?'viewOnlyNavigation':'standardRoleNavigation');
   const navItem=(el&&navRoot?.contains(el))?el:(navRoot?.querySelector(`[data-screen="${name}"]`)||el);
   if(navItem)navItem.classList.add('active');
   if(isViewOnly&&navItem){
@@ -2202,6 +2204,7 @@ function showScreen(name,el) {
   if(name==='pts-trainee-osd')loadPtsRecords('osd','trainee');
   if(name==='pts-trainee-osd-permission')loadPtsRecords('leave','trainee','osd_permission');
   if(name==='pts-staff-leave')loadPtsRecords('leave','staff');
+  if(name==='pts-staff-osd-permission')loadPtsRecords('leave','staff','osd_permission');
   if(name==='pts-staff-osd')loadPtsRecords('osd','staff');
   if(name==='pts-staff-osd-permanent')loadPtsRecords('osd_permanent','staff');
   if(name==='pts-duty-rest')loadPtsRecords('duty_rest','staff');

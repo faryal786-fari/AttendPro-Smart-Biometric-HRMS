@@ -334,17 +334,22 @@
   <div class="sb-section">Trainee Management</div>
   <div class="nav-item" onclick="showScreen('trainees',this)" data-screen="trainees"><span class="nav-label">All Trainees</span></div>
   <div class="nav-item" onclick="showScreen('pts-trainee-attendance',this)" data-screen="pts-trainee-attendance"><span class="nav-label">Trainee Attendance</span></div>
+<div class="nav-item" onclick="showScreen('pts-trainee-osd',this)" data-screen="pts-trainee-osd"><span class="nav-label">Trainee OSD / Permission</span></div>
+<div class="nav-item" onclick="showScreen('pts-trainee-osd-permission',this)" data-screen="pts-trainee-osd-permission"><span class="nav-label">Trainee OSD Permission Records</span></div>
 
   <div class="sb-section">Staff Management</div>
-  <div class="nav-item" onclick="showScreen('employees',this)" data-screen="employees"><span class="nav-label">All PTS Staff</span></div>
+  <div class="nav-item" onclick="showScreen('employees',this)" data-screen="employees"><span class="nav-label">All Staff</span></div>
+<div class="nav-item" onclick="showScreen('pts-staff-osd',this)" data-screen="pts-staff-osd"><span class="nav-label">Staff OSD / Permission</span></div>
+<div class="nav-item" onclick="showScreen('pts-staff-osd-permission',this)" data-screen="pts-staff-osd-permission"><span class="nav-label">Staff OSD Permission</span></div>
+<div class="nav-item" onclick="showScreen('pts-staff-osd-permanent',this)" data-screen="pts-staff-osd-permanent"><span class="nav-label">Staff OSD Permanent</span></div>
 
   <div class="sb-section">Leave &amp; Permissions</div>
   <div class="nav-item" onclick="showScreen('pts-trainee-leave',this)" data-screen="pts-trainee-leave"><span class="nav-label">Trainee Leave</span></div>
-  <div class="nav-item" onclick="showScreen('pts-trainee-osd',this)" data-screen="pts-trainee-osd"><span class="nav-label">Trainee OSD</span></div>
-  <div class="nav-item" onclick="showScreen('pts-trainee-osd-permission',this)" data-screen="pts-trainee-osd-permission" data-view-only-only><span class="nav-label">Trainee OSD Permission</span></div>
+
+
   <div class="nav-item" onclick="showScreen('pts-staff-leave',this)" data-screen="pts-staff-leave"><span class="nav-label">Staff Leave</span></div>
-  <div class="nav-item" onclick="showScreen('pts-staff-osd',this)" data-screen="pts-staff-osd"><span class="nav-label">Staff OSD / Permission</span></div>
-  <div class="nav-item" onclick="showScreen('pts-staff-osd-permanent',this)" data-screen="pts-staff-osd-permanent"><span class="nav-label">Staff OSD Permanent</span></div>
+
+
   <div class="nav-item" onclick="showScreen('pts-duty-rest',this)" data-screen="pts-duty-rest"><span class="nav-label">Duty Rest</span></div>
   <div class="nav-item" onclick="showScreen('leave',this)" data-screen="leave"><span class="nav-label">Leave &amp; Holidays</span></div>
 
@@ -370,25 +375,32 @@
     <button class="sb-section-toggle" type="button" aria-expanded="false" aria-controls="viewOnlyTraineeNavItems" onclick="toggleViewOnlyNavGroup('trainee')">
       <span class="sb-section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M20 8v6m3-3h-6"/></svg></span><span class="sb-section-label">Trainee Management</span><svg class="sb-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
     </button>
-    <div class="sb-nav-group-items" id="viewOnlyTraineeNavItems">
-      <div class="nav-item" onclick="showScreen('pts-trainee-leave',this)" data-screen="pts-trainee-leave"><span class="nav-label">Leave</span></div>
-      <div class="nav-item" onclick="showScreen('pts-trainee-osd',this)" data-screen="pts-trainee-osd"><span class="nav-label">OSD</span></div>
-      <div class="nav-item" onclick="showScreen('pts-trainee-osd-permission',this)" data-screen="pts-trainee-osd-permission"><span class="nav-label">OSD Permission</span></div>
-    </div>
+    <div class="sb-nav-group-items" id="viewOnlyTraineeNavItems"><div class="nav-item" onclick="showScreen('trainees',this)" data-screen="trainees"><span class="nav-label">All Trainees</span></div>
+<div class="nav-item" onclick="showScreen('pts-trainee-attendance',this)" data-screen="pts-trainee-attendance"><span class="nav-label">Trainee Attendance</span></div>
+<div class="nav-item" onclick="showScreen('pts-trainee-osd',this)" data-screen="pts-trainee-osd"><span class="nav-label">Trainee OSD / Permission</span></div>
+<div class="nav-item" onclick="showScreen('pts-trainee-osd-permission',this)" data-screen="pts-trainee-osd-permission"><span class="nav-label">Trainee OSD Permission Records</span></div></div>
   </section>
   <section class="sb-nav-group" data-group="view-only-staff">
     <button class="sb-section-toggle" type="button" aria-expanded="false" aria-controls="viewOnlyStaffNavItems" onclick="toggleViewOnlyNavGroup('staff')">
       <span class="sb-section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span class="sb-section-label">Staff Management</span><svg class="sb-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
     </button>
-    <div class="sb-nav-group-items" id="viewOnlyStaffNavItems">
-      <div class="nav-item" onclick="showScreen('employees',this)" data-screen="employees"><span class="nav-label">All Staff</span></div>
-      <div class="nav-item" onclick="showScreen('pts-staff-osd',this)" data-screen="pts-staff-osd"><span class="nav-label">OSD</span></div>
-      <div class="nav-item" onclick="showScreen('pts-staff-leave',this)" data-screen="pts-staff-leave"><span class="nav-label">OSD Permission</span></div>
-      <div class="nav-item" onclick="showScreen('pts-staff-osd-permanent',this)" data-screen="pts-staff-osd-permanent"><span class="nav-label">OSD Permanent</span></div>
-      <div class="nav-item" onclick="showScreen('pts-duty-rest',this)" data-screen="pts-duty-rest"><span class="nav-label">Duty Rest</span></div>
-    </div>
+    <div class="sb-nav-group-items" id="viewOnlyStaffNavItems"><div class="nav-item" onclick="showScreen('employees',this)" data-screen="employees"><span class="nav-label">All Staff</span></div>
+<div class="nav-item" onclick="showScreen('pts-staff-osd',this)" data-screen="pts-staff-osd"><span class="nav-label">Staff OSD / Permission</span></div>
+<div class="nav-item" onclick="showScreen('pts-staff-osd-permission',this)" data-screen="pts-staff-osd-permission"><span class="nav-label">Staff OSD Permission</span></div>
+<div class="nav-item" onclick="showScreen('pts-staff-osd-permanent',this)" data-screen="pts-staff-osd-permanent"><span class="nav-label">Staff OSD Permanent</span></div></div>
   </section>
-  <div class="nav-item" onclick="showScreen('reports',this)" data-screen="reports">
+  <section class="sb-nav-group" data-group="view-only-leave">
+  <button class="sb-section-toggle" type="button" aria-expanded="false" aria-controls="viewOnlyLeaveNavItems" onclick="toggleViewOnlyNavGroup('leave')">
+    <span class="sb-section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span>
+    <span class="sb-section-label">Leave &amp; Permissions</span>
+    <svg class="sb-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </button>
+  <div class="sb-nav-group-items" id="viewOnlyLeaveNavItems"><div class="nav-item" onclick="showScreen('pts-trainee-leave',this)" data-screen="pts-trainee-leave"><span class="nav-label">Trainee Leave</span></div>
+<div class="nav-item" onclick="showScreen('pts-staff-leave',this)" data-screen="pts-staff-leave"><span class="nav-label">Staff Leave</span></div>
+<div class="nav-item" onclick="showScreen('pts-duty-rest',this)" data-screen="pts-duty-rest"><span class="nav-label">Duty Rest</span></div>
+<div class="nav-item" onclick="showScreen('leave',this)" data-screen="leave"><span class="nav-label">Leave &amp; Holidays</span></div></div>
+</section>
+<div class="nav-item" onclick="showScreen('reports',this)" data-screen="reports">
     <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 14 4-4 4 3 6-8"/></svg><span class="nav-label">Reports</span>
   </div>
 </nav>
@@ -766,7 +778,7 @@
   <div class="page-hdr"><div><div class="page-title">Trainee OSD / Permission</div><div class="page-sub">Manage official duty and short-period permissions for trainees.</div></div><div class="access-actions"><button class="btn btn-outline" onclick="downloadPtsRecordTemplate('osd')">↓ Download Template</button><button data-permission="attendance_edit" class="btn btn-outline" onclick="document.getElementById('ptsTraineeOsdImportInput').click()">↑ Import Excel</button><button data-permission="attendance_edit" class="btn btn-primary" onclick="openPtsRecordModal('osd','trainee')">＋ Add OSD / Permission</button><input id="ptsTraineeOsdImportInput" type="file" accept=".xlsx,.csv" hidden onchange="importPtsRecords(this,'osd','trainee')"></div></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Employee ID</th><th>Name</th><th>Course / Platoon</th><th>Reason</th><th>Duty Place</th><th>Start</th><th>End</th><th>Status</th><th>Actions</th></tr></thead><tbody id="ptsTraineeOsdTbody"><tr><td colspan="9">Loading records…</td></tr></tbody></table></div></div>
 </div>
-<div id="screen-pts-trainee-osd-permission" class="screen pts-record-screen" data-record-type="leave" data-person-type="trainee" data-view-only-only>
+<div id="screen-pts-trainee-osd-permission" class="screen pts-record-screen" data-record-type="leave" data-person-type="trainee">
   <div class="page-hdr"><div><div class="page-title">Trainee OSD Permission</div><div class="page-sub">Read-only OSD permission records for trainees.</div></div></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Employee ID</th><th>Name</th><th>Course / Platoon</th><th>Permission Type</th><th>Start</th><th>End</th><th>Status</th><th>Actions</th></tr></thead><tbody id="ptsTraineeOsdPermissionTbody"><tr><td colspan="8">Loading OSD permission records…</td></tr></tbody></table></div></div>
 </div>
@@ -777,6 +789,10 @@
 <div id="screen-pts-staff-osd" class="screen pts-record-screen" data-record-type="osd" data-person-type="staff">
   <div class="page-hdr"><div><div class="page-title">PTS Staff OSD / Permission</div><div class="page-sub">Manage official duty and short-period permissions for staff.</div></div><div class="access-actions"><button class="btn btn-outline" onclick="downloadPtsRecordTemplate('osd')">↓ Download Template</button><button data-permission="attendance_edit" class="btn btn-outline" onclick="document.getElementById('ptsStaffOsdImportInput').click()">↑ Import Excel</button><button data-permission="attendance_edit" class="btn btn-primary" onclick="openPtsRecordModal('osd','staff')">＋ Add Staff OSD / Permission</button><input id="ptsStaffOsdImportInput" type="file" accept=".xlsx,.csv" hidden onchange="importPtsRecords(this,'osd','staff')"></div></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Employee ID</th><th>Name</th><th>Category / Branch</th><th>Reason</th><th>Duty Place</th><th>Start</th><th>End</th><th>Status</th><th>Actions</th></tr></thead><tbody id="ptsStaffOsdTbody"><tr><td colspan="9">Loading records…</td></tr></tbody></table></div></div>
+</div>
+<div id="screen-pts-staff-osd-permission" class="screen pts-record-screen" data-record-type="leave" data-person-type="staff">
+  <div class="page-hdr"><div><div class="page-title">PTS Staff OSD Permission</div><div class="page-sub">Review staff OSD permission records.</div></div></div>
+  <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Employee ID</th><th>Name</th><th>Category / Branch</th><th>Permission Type</th><th>Start</th><th>End</th><th>Status</th><th>Actions</th></tr></thead><tbody id="ptsStaffOsdPermissionTbody"><tr><td colspan="8">Loading OSD permission records…</td></tr></tbody></table></div></div>
 </div>
 <div id="screen-pts-staff-osd-permanent" class="screen pts-record-screen" data-record-type="osd_permanent" data-person-type="staff">
   <div class="page-hdr"><div><div class="page-title">PTS Staff OSD Permanent</div><div class="page-sub">Permanent official-duty staff are treated as present while their approved record is active.</div></div><div class="access-actions"><button class="btn btn-outline" onclick="downloadPtsRecordTemplate('osd_permanent')">↓ Download Template</button><button data-permission="attendance_edit" class="btn btn-outline" onclick="document.getElementById('ptsStaffOsdPermanentImportInput').click()">↑ Import Excel</button><button data-permission="attendance_edit" class="btn btn-primary" onclick="openPtsRecordModal('osd_permanent','staff')">＋ Add Permanent OSD</button><input id="ptsStaffOsdPermanentImportInput" type="file" accept=".xlsx,.csv" hidden onchange="importPtsRecords(this,'osd_permanent','staff')"></div></div>

@@ -159,7 +159,7 @@ def test_dashboard_has_branch_shift_visuals_and_inline_employee_search():
 def test_view_only_reports_and_record_screens_are_enabled_read_only():
     for screen in ["'dashboard','live','trainees','pts-trainee-attendance','employees'",
                    "'pts-trainee-leave','pts-trainee-osd','pts-trainee-osd-permission'",
-                   "'pts-staff-osd','pts-staff-leave','pts-staff-osd-permanent','pts-duty-rest','leave','records','discrepancies','reports'"]:
+                   "'pts-staff-osd','pts-staff-osd-permission','pts-staff-leave','pts-staff-osd-permanent','pts-duty-rest','leave','records','discrepancies','reports'"]:
         assert screen in JS
     assert "apiJSON('/api/pts/attendance/history?" in JS
     assert "apiJSON('/api/pts/records?" in JS
@@ -219,12 +219,14 @@ def test_view_only_staff_directory_is_read_only_and_uses_real_snapshot_rows():
     assert "if(currentUser?.role==='view_only'){renderViewOnlyStaffDirectory();return;}" in JS
 
 
-def test_view_only_trainee_leave_and_osd_permission_are_separate_read_only_screens():
+def test_trainee_osd_permission_screen_is_available_to_all_roles():
     doc=BeautifulSoup(HTML,'html.parser')
     assert doc.find(id='screen-pts-trainee-leave') is not None
     permission=doc.find(id='screen-pts-trainee-osd-permission')
-    assert permission is not None and permission.get('data-view-only-only') is not None
+    assert permission is not None and permission.get('data-view-only-only') is None
     assert permission.find(id='ptsTraineeOsdPermissionTbody') is not None
+    standard_nav=doc.find(id='standardRoleNavigation')
+    assert standard_nav is not None and standard_nav.select_one('[data-screen="pts-trainee-osd-permission"]') is not None
     assert "loadPtsRecords('leave','trainee',isViewOnly?'leave_only':'')" in JS
     assert "loadPtsRecords('leave','trainee','osd_permission')" in JS
     assert "label.includes('osd permission')" in JS
