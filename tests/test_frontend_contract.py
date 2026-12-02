@@ -95,7 +95,7 @@ def test_redis_monitor_defines_cloud_enabled_before_rendering_details():
     assert 'const cloudIsEnabled=monitorBool(cloud.enabled);' in monitor
     assert 'cloudEnabled?' not in monitor
     assert 'Promise.allSettled' in JS
-    assert 'window.ATTENDPRO_BUILD = "2026-12-01-viewonly-nav-v4"' in JS
+    assert 'window.ATTENDPRO_BUILD = "2026-12-02-viewonly-full-readonly-v1"' in JS
 
 
 def test_view_only_dashboard_has_clickable_read_only_analytics_and_branch_labels():
@@ -129,18 +129,18 @@ def test_staff_trainee_branch_and_view_only_dashboard_visual_contract():
         assert marker in js
 
 
-def test_view_only_sidebar_has_only_the_four_requested_top_level_items():
+def test_view_only_uses_full_read_only_business_navigation():
     doc=BeautifulSoup(HTML,'html.parser')
-    nav=doc.find(id='viewOnlyNavigation')
+    nav=doc.find(id='standardRoleNavigation')
     assert nav is not None
-    direct_items=[x.get_text(' ',strip=True) for x in nav.find_all(class_='nav-item',recursive=False)]
-    group_titles=[x.select_one('.sb-section-label').get_text(' ',strip=True) for x in nav.select(':scope > .sb-nav-group')]
-    assert direct_items==['Dashboard','Reports']
-    assert group_titles==['Trainee Management','Staff Management']
-    trainee=[x.get_text(' ',strip=True) for x in nav.select('#viewOnlyTraineeNavItems > .nav-item')]
-    staff=[x.get_text(' ',strip=True) for x in nav.select('#viewOnlyStaffNavItems > .nav-item')]
-    assert trainee==['Leave','OSD','OSD Permission']
-    assert staff==['All Staff','OSD','OSD Permission','OSD Permanent','Duty Rest']
+    expected=['dashboard','live','trainees','pts-trainee-attendance','employees','pts-trainee-leave',
+              'pts-trainee-osd','pts-trainee-osd-permission','pts-staff-leave','pts-staff-osd',
+              'pts-staff-osd-permanent','pts-duty-rest','leave','records','discrepancies','reports']
+    for screen in expected:
+        assert nav.select_one(f'[data-screen="{screen}"]') is not None
+    assert nav.select_one('[data-screen="settings"][data-permission="super_admin"]') is not None
+    assert nav.select_one('[data-screen="users"][data-permission="super_admin"]') is not None
+    assert "if(isViewOnly&&!viewOnlyScreens.has(name))" in JS
 
 
 def test_dashboard_has_branch_shift_visuals_and_inline_employee_search():
@@ -157,12 +157,15 @@ def test_dashboard_has_branch_shift_visuals_and_inline_employee_search():
 
 
 def test_view_only_reports_and_record_screens_are_enabled_read_only():
-    assert "'dashboard','employees','pts-trainee-leave','pts-trainee-osd','pts-trainee-osd-permission'" in JS
-    assert "'pts-staff-osd','pts-staff-leave','pts-staff-osd-permanent','pts-duty-rest','reports'" in JS
+    for screen in ["'dashboard','live','trainees','pts-trainee-attendance','employees'",
+                   "'pts-trainee-leave','pts-trainee-osd','pts-trainee-osd-permission'",
+                   "'pts-staff-osd','pts-staff-leave','pts-staff-osd-permanent','pts-duty-rest','leave','records','discrepancies','reports'"]:
+        assert screen in JS
     assert "apiJSON('/api/pts/attendance/history?" in JS
     assert "apiJSON('/api/pts/records?" in JS
-    assert "This page is not available to the View Only account." in JS
+    assert "apiJSON('/api/view-only/dashboard?'+query.toString())" in JS
     assert 'data-view-only-hide' in HTML
+    assert 'const detail=await apiJSON(`/api/employee/${encodeURIComponent(employeeId)}`)' in JS
 
 
 def test_department_is_not_a_visible_label():
@@ -188,26 +191,27 @@ def test_view_only_reports_resemble_the_pts_attendance_absence_report_screen():
     assert 'Continuous Absence / Return' in visible
 
 
-def test_view_only_report_filters_load_and_export_previous_day_data():
+def test_view_only_report_filters_load_and_export_historical_data():
     assert 'async function loadViewOnlyReport(force=false)' in JS
     assert "apiJSON('/api/pts/dashboard?'+new URLSearchParams({date,shift})" in JS
     assert "function exportViewOnlyReportXlsx()" in JS
     assert "function printViewOnlyReport()" in JS
-    assert "if(isViewOnly){" in JS and "loadViewOnlyReport(true);" in JS
+    assert "const search=document.getElementById('ptsReportSearch')" in JS
+    assert "if(standardReports)standardReports.style.display=''" in JS
 
 
 def test_view_only_sidebar_is_forced_for_view_only_role_only():
     assert "document.body.classList.toggle('role-view-only',isViewOnly)" in JS
     css=(ROOT/'frontend'/'src'/'styles'/'ptc-ui-enhancements.css').read_text()
-    assert 'body.role-view-only #standardRoleNavigation{display:none!important}' in css
-    assert 'body.role-view-only #viewOnlyNavigation{display:flex!important}' in css
+    assert 'body.role-view-only #standardRoleNavigation{display:flex!important}' in css
+    assert 'body.role-view-only #viewOnlyNavigation{display:none!important}' in css
     assert "body:not(.role-view-only) #viewOnlyNavigation{display:none!important}" in css
 
 
 def test_view_only_staff_directory_is_read_only_and_uses_real_snapshot_rows():
     doc=BeautifulSoup(HTML,'html.parser')
-    nav=doc.find(id='viewOnlyNavigation')
-    assert nav.select_one('#viewOnlyStaffNavItems [data-screen="employees"]') is not None
+    nav=doc.find(id='standardRoleNavigation')
+    assert nav.select_one('[data-screen="employees"]') is not None
     assert doc.find(id='empShift') is not None
     assert 'function renderViewOnlyStaffDirectory()' in JS
     assert 'viewOnlyRows.filter(r=>' in JS
@@ -224,4 +228,22 @@ def test_view_only_trainee_leave_and_osd_permission_are_separate_read_only_scree
     assert "loadPtsRecords('leave','trainee',isViewOnly?'leave_only':'')" in JS
     assert "loadPtsRecords('leave','trainee','osd_permission')" in JS
     assert "label.includes('osd permission')" in JS
-    assert "loadPtsRecords('leave','staff',isViewOnly?'osd_permission':'')" in JS
+    assert "if(name==='pts-staff-leave')loadPtsRecords('leave','staff')" in JS
+
+
+def test_view_only_has_live_and_historical_date_shift_controls():
+    doc=BeautifulSoup(HTML,'html.parser')
+    assert doc.find(id='viewOnlyDate').get('type')=='date'
+    assert doc.find(id='viewOnlyStaffShift') is not None
+    assert doc.find(id='viewOnlyTraineeShift') is not None
+    assert doc.find(id='liveDate').get('onchange')=='loadSelectedDate()'
+    assert doc.find(id='ptsLiveDate').get('onchange')=='loadViewOnlyTraineeLiveDate()'
+    assert "const dateKind=data.date===today()?'Live attendance'" in JS
+    assert "(liveScreen?today():previousDay())" in JS
+
+
+def test_view_only_login_switch_and_read_only_trainee_attendance_ui():
+    assert "'/api/auth/login','/api/auth/logout','/api/auth/refresh'" in (ROOT/'backend'/'app.py').read_text()
+    assert "if(currentUser?.role==='view_only'){" in JS
+    assert "ptsStatusBadge(r.attendance_status||'not_marked')" in JS
+    assert "if(currentUser?.role==='view_only')" in JS[JS.index('async function loadPtsAttendance()'):JS.index('async function savePtsAttendanceRow(')]

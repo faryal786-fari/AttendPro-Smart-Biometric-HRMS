@@ -444,11 +444,11 @@ body.ap-ui-portal-active .ap-ui-back-row {
 .vo-stack-shift-duty { background: #22c55e; }
 
 /* Enforce the role-specific sidebar even if cached inline display values survive navigation. */
-body.role-view-only #standardRoleNavigation{display:none!important}
-body.role-view-only #viewOnlyNavigation{display:flex!important}
+body.role-view-only #standardRoleNavigation{display:flex!important}
+body.role-view-only #viewOnlyNavigation{display:none!important}
 body:not(.role-view-only) #viewOnlyNavigation{display:none!important}
 body:not(.role-view-only) #standardRoleNavigation{display:block!important}
-/* View Only navigation: exactly four top-level destinations with read-only submenus. */
+/* View Only uses the complete business-data navigation; mutation controls remain role-gated. */
 .vo-sidebar-nav{display:flex;flex-direction:column;gap:8px;padding:13px 9px 18px!important}
 .vo-sidebar-nav>.nav-item{min-height:42px;padding:10px 11px;border:1px solid rgba(255,255,255,.055);border-radius:11px;background:rgba(255,255,255,.045);color:#b8cbd9;font-size:12px;font-weight:750}
 .vo-sidebar-nav>.nav-item .ni{width:18px;height:18px;flex:0 0 18px;color:#82bddd}

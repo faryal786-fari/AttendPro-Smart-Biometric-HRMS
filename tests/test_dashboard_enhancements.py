@@ -100,7 +100,7 @@ def test_osd_temporary_and_permanent_lists_are_separate(tmp_path, monkeypatch):
         assert permanent.json()["items"][0]["osd_type"] == "permanent"
 
 
-def test_view_only_is_previous_day_only_and_cannot_open_admin_apis(tmp_path, monkeypatch):
+def test_view_only_can_read_all_business_data_and_reports_but_cannot_write_or_open_admin_apis(tmp_path, monkeypatch):
     mod = _app(tmp_path, monkeypatch)
     with mod.connection() as db:
         db.execute("INSERT INTO app_users(username,display_name,role,password_hash,active) VALUES(?,?,?,?,1)",
@@ -117,25 +117,42 @@ def test_view_only_is_previous_day_only_and_cannot_open_admin_apis(tmp_path, mon
         })
         assert published.status_code == 200
         assert observer.post("/api/auth/login", json={"username": "observer", "password": "securepass123"}).status_code == 200
+        # A second login POST with an existing View Only cookie must not be blocked;
+        # this is how the same browser can switch to a Supervisor/Super Admin account.
+        assert observer.post("/api/auth/login", json={"username": "observer", "password": "securepass123"}).status_code == 200
         view = observer.get("/api/view-only/dashboard")
         assert view.status_code == 200 and view.json()["date"] == day
         assert set(view.json()["metrics"]) == {"total_staff", "osd", "osd_permanent", "medical_leave", "shift_duty", "duty_rest"}
         assert view.json()["announcements"][0]["title"] == "View Only Announcement"
         assert observer.get("/api/pts/leave-announcements").status_code == 200
-        assert observer.get("/api/dashboard", params={"date": today}).status_code == 403
-        assert observer.get("/api/attendance", params={"date": today}).status_code == 403
+        assert observer.get("/api/dashboard", params={"date": today}).status_code == 200
+        assert observer.get("/api/attendance", params={"date": today}).status_code == 200
         assert observer.get("/api/attendance", params={"date": day}).status_code == 200
-        assert observer.get("/api/employees").status_code == 403
-        trainee_view=observer.get("/api/pts/dashboard",params={"date":day,"shift":"Morning"})
+        assert observer.get("/api/attendance/history", params={"from": day, "to": today}).status_code == 200
+        assert observer.get("/api/employees").status_code == 200
+        assert observer.get("/api/employee/999999").status_code == 404
+        assert observer.get("/api/imports").status_code == 200
+        assert observer.get("/api/export", params={"date": day}).status_code == 200
+        assert observer.get("/api/pts/trainees").status_code == 200
+        assert observer.get("/api/pts/attendance", params={"date": today, "shift": "Morning"}).status_code == 200
+        assert observer.get("/api/pts/records", params={"record_type": "leave", "person_type": "staff"}).status_code == 200
+        trainee_view = observer.get("/api/pts/dashboard", params={"date": today, "shift": "Morning"})
         assert trainee_view.status_code == 200, trainee_view.text
-        assert trainee_view.json()["date"] == day
-        assert observer.get("/api/pts/dashboard",params={"date":today,"shift":"Morning"}).status_code == 403
-        assert observer.get("/api/discrepancies").status_code == 403
-        assert observer.post("/api/pts/leave-announcements", json={"title":"No","start_date":day,"end_date":day}).status_code == 403
+        assert trainee_view.json()["date"] == today
+        assert observer.get("/api/pts/attendance/history", params={"from_date": day, "to_date": today}).status_code == 200
+        assert observer.get("/api/discrepancies").status_code == 200
+        assert observer.get("/api/users").status_code == 403
+        assert observer.get("/api/settings").status_code == 403
+        assert observer.get("/api/pts/dashboard", params={"date": "2099-01-01", "shift": "Morning"}).status_code == 403
+        assert observer.post("/api/pts/leave-announcements", json={"title": "No", "start_date": day, "end_date": day}).status_code == 403
+        assert observer.post("/api/pts/admin/remove-demo-course").status_code == 403
+        report = observer.post("/api/reports/excel", json={"from": day, "to": today, "rows": []})
+        assert report.status_code == 200, report.text
+        assert "spreadsheetml" in report.headers.get("content-type", "")
 
 
 
-def test_view_only_dashboard_exposes_previous_day_branch_analytics_only(tmp_path, monkeypatch):
+def test_view_only_dashboard_exposes_date_and_shift_aware_branch_analytics(tmp_path, monkeypatch):
     mod = _app(tmp_path, monkeypatch)
     day = mod.yesterday_iso()
     with mod.connection() as db:
@@ -174,11 +191,13 @@ def test_view_only_dashboard_exposes_previous_day_branch_analytics_only(tmp_path
         assert payload['category_summary'][0]['category']=='Officer'
         assert payload['category_summary'][0]['total']==3
         assert payload['checkin_hours'] == [{'hour':'08','count':1},{'hour':'09','count':1}]
-        assert client.get('/api/employees').status_code == 403
+        assert client.get('/api/employees').status_code == 200
         trainee_view=client.get('/api/pts/dashboard',params={'date':day,'shift':'Morning'})
         assert trainee_view.status_code == 200, trainee_view.text
         assert trainee_view.json()['date']==day
-        assert client.get('/api/pts/dashboard',params={'date':mod.today_iso(),'shift':'Morning'}).status_code==403
+        assert client.get('/api/pts/dashboard',params={'date':mod.today_iso(),'shift':'Morning'}).status_code==200
+        assert client.get('/api/pts/dashboard',params={'date':'2099-01-01','shift':'Morning'}).status_code==403
+        assert client.get('/api/discrepancies').status_code==200
         assert client.post('/api/attendance/edit', json={}).status_code in (403, 404, 405)
 
 def test_leave_announcement_and_holiday_management(tmp_path, monkeypatch):
@@ -292,6 +311,7 @@ def test_view_only_can_read_only_previous_day_trainee_dashboard(tmp_path, monkey
         assert payload['metrics']['total_enrolled']==1
         assert payload['course_wise'][0]['course']=='Recruit Course 1st'
         assert payload['attendance_rows'][0]['employee_no']=='VO-TR-01'
-        assert client.get('/api/pts/dashboard',params={'date':today,'shift':'Morning'}).status_code==403
-        assert client.get('/api/pts/trainees').status_code==403
+        assert client.get('/api/pts/dashboard',params={'date':today,'shift':'Morning'}).status_code==200
+        assert client.get('/api/pts/trainees').status_code==200
+        assert client.get('/api/pts/attendance',params={'date':today,'shift':'Morning'}).status_code==200
         assert client.post('/api/pts/admin/remove-demo-course').status_code==403
