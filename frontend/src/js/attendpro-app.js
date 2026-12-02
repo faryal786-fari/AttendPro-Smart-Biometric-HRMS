@@ -1,4 +1,4 @@
-window.ATTENDPRO_BUILD = "2026-12-01-viewonly-nav-v4";
+window.ATTENDPRO_BUILD = "2026-12-02-viewonly-full-readonly-v1";
 
 const apEnglishText = new Map([
  ['Could not load settings:','Could not load settings:'],['Could not save settings:','Could not save settings:'],
@@ -380,7 +380,15 @@ async function showSyncLogs() {
   try { const r=await apiJSON('/api/imports'); const rows=r.items||[]; notify(rows.length?rows.map(x=>`${x.imported_at||''} | ${x.source||''} | ${x.filename||''} | rows: ${x.attendance_rows||0}`).join('\n'):'No sync/import history available.'); }
   catch(e){notify('Could not load logs: '+e.message);}
 }
-async function loadSelectedDate() { userSelectedDate=true; await loadRealData(true); }
+async function loadSelectedDate() {
+  userSelectedDate=true;
+  if(currentUser?.role==='view_only'){
+    const selected=document.getElementById('liveDate')?.value||today();
+    const dashboardDate=document.getElementById('viewOnlyDate');if(dashboardDate)dashboardDate.value=selected;
+    await loadViewOnlyDashboard(selected);return;
+  }
+  await loadRealData(true);
+}
 async function loadStaffDashboardFilters(){
   const selected=document.getElementById('staffDashboardDate')?.value||currentDataDate||today();
   userSelectedDate=true;
@@ -604,20 +612,29 @@ function openViewOnlyDetail(kind='all',value=''){
   const labels={all:'All Active Staff',total:'All Active Staff',present:'Present Staff',absent:'Absent Staff',late:'Late Arrivals',on_leave:'Staff on Leave',osd:'Staff on OSD',osd_permanent:'Staff on Permanent OSD',medical_leave:'Medical Leave',shift_duty:'Shift Duty Staff',duty_rest:'Staff on Duty Rest'};
   let title=kind==='branch'?`Branch: ${value}`:kind==='shift'?`Shift: ${value}`:kind==='hour'?`Check-ins at ${value}:00`:kind==='status'?viewOnlyStatusText(value):labels[value]||'Attendance Details';
   const titleEl=document.getElementById('viewOnlyDetailTitle');if(titleEl)titleEl.textContent=title;
-  const meta=document.getElementById('viewOnlyDetailMeta');if(meta)meta.textContent=`Previous day: ${viewOnlyPayload?.date||'—'} · ${rows.length.toLocaleString()} staff`;
+  const meta=document.getElementById('viewOnlyDetailMeta');if(meta)meta.textContent=`Attendance date: ${viewOnlyPayload?.date||'—'} · ${rows.length.toLocaleString()} staff`;
   const tbody=document.getElementById('viewOnlyDetailTbody');
   if(tbody)tbody.innerHTML=rows.length?rows.map(r=>`<tr><td>${escapeHtml(r.employee_no||r.employee_id||'—')}</td><td><strong>${escapeHtml(r.name||'')}</strong></td><td>${escapeHtml(r.branch||r.department||'Unassigned')}</td><td>${escapeHtml(r.category||r.designation||'Staff')}</td><td>${escapeHtml(r.shift||'—')}</td><td>${escapeHtml(showTime(r.clock_in))}</td><td>${escapeHtml(showTime(r.clock_out))}</td><td>${statusBadge(viewOnlyStatusText(r.status))}</td></tr>`).join(''):'<tr><td colspan="8" class="access-help">No staff records match this selection.</td></tr>';
   document.getElementById('viewOnlyDetailModal')?.classList.add('open');
 }
 function closeViewOnlyDetail(){document.getElementById('viewOnlyDetailModal')?.classList.remove('open');}
-function openViewOnlyEmployeeDetail(employeeId){
+async function openViewOnlyEmployeeDetail(employeeId){
   const row=viewOnlyRows.find(r=>String(r.employee_id)===String(employeeId));
   if(!row)return;
   const title=document.getElementById('viewOnlyDetailTitle');if(title)title.textContent=displayEmployeeName(row.name)||'Employee Attendance';
-  const meta=document.getElementById('viewOnlyDetailMeta');if(meta)meta.textContent=`Employee ID: ${row.employee_no||row.employee_id||'—'} · Previous day: ${viewOnlyPayload?.date||'—'}`;
+  const meta=document.getElementById('viewOnlyDetailMeta');if(meta)meta.textContent=`Employee ID: ${row.employee_no||row.employee_id||'—'} · Loading profile and stored attendance history…`;
   const body=document.getElementById('viewOnlyDetailTbody');
   if(body)body.innerHTML=`<tr><td>${escapeHtml(row.employee_no||row.employee_id||'—')}</td><td><strong>${escapeHtml(row.name||'')}</strong></td><td>${escapeHtml(row.branch||row.department||'Unassigned')}</td><td>${escapeHtml(row.category||row.designation||'Staff')}</td><td>${escapeHtml(row.shift||'—')}</td><td>${escapeHtml(showTime(row.clock_in))}</td><td>${escapeHtml(showTime(row.clock_out))}</td><td>${statusBadge(viewOnlyStatusText(row.status))}</td></tr>`;
   document.getElementById('viewOnlyDetailModal')?.classList.add('open');
+  try{
+    const detail=await apiJSON(`/api/employee/${encodeURIComponent(employeeId)}`),profile=detail.employee||{},history=detail.history||[];
+    if(meta)meta.textContent=`Employee ID: ${row.employee_no||row.employee_id||'—'} · ${profile.department||row.branch||'Unassigned'} · Read only · ${history.length} stored attendance records`;
+    if(body){
+      const latest=history.slice(0,180).map(h=>`<tr><td>${escapeHtml(h.work_date||'')}</td><td>${escapeHtml(showTime(h.clock_in))}</td><td>${escapeHtml(showTime(h.clock_out))}</td><td>${escapeHtml(h.shift||'—')}</td><td>${statusBadge(titleStatus(h.status))}</td><td>${Number(h.late_minutes||0)}</td></tr>`).join('');
+      const punches=(detail.punches||[]).slice(0,100).map(p=>`<tr><td>${escapeHtml(p.happened_at||'')}</td><td>${escapeHtml(p.kind||'—')}</td><td>${escapeHtml(p.source||'—')}</td></tr>`).join('');
+      body.innerHTML=`<tr><td>${escapeHtml(row.employee_no||row.employee_id||'—')}</td><td><strong>${escapeHtml(displayEmployeeName(row.name)||'')}</strong></td><td>${escapeHtml(profile.department||row.branch||'Unassigned')}</td><td>${escapeHtml(profile.designation||row.category||'Staff')}</td><td>${escapeHtml(profile.shift||row.shift||'—')}</td><td>${escapeHtml(showTime(row.clock_in))}</td><td>${escapeHtml(showTime(row.clock_out))}</td><td>${statusBadge(viewOnlyStatusText(row.status))}</td></tr><tr><td colspan="8"><strong>Historical Attendance (latest ${history.length})</strong><div class="tbl-wrap" style="margin-top:8px"><table><thead><tr><th>Date</th><th>Check In</th><th>Check Out</th><th>Shift</th><th>Status</th><th>Late (min)</th></tr></thead><tbody>${latest||'<tr><td colspan="6">No stored attendance history.</td></tr>'}</tbody></table></div><strong style="display:block;margin-top:14px">Biometric Punch Events (latest ${(detail.punches||[]).length})</strong><div class="tbl-wrap" style="margin-top:8px"><table><thead><tr><th>Timestamp</th><th>Event</th><th>Source</th></tr></thead><tbody>${punches||'<tr><td colspan="3">No biometric punch events found.</td></tr>'}</tbody></table></div></td></tr>`;
+    }
+  }catch(e){if(meta)meta.textContent=`Employee ID: ${row.employee_no||row.employee_id||'—'} · Profile history unavailable: ${englishMessage(e.message)}`;}
 }
 function renderViewOnlyAttendance(){
   const search=String(document.getElementById('viewOnlySearch')?.value||'').trim().toLowerCase();
@@ -688,31 +705,60 @@ function populateViewOnlyReportFilters(branchValues){
   const employee=document.getElementById('rptEmployee');
   if(employee){const prior=employee.value;employee.innerHTML='<option value="">All Employees</option>'+viewOnlyRows.slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''))).map(r=>`<option value="${escapeHtml(r.employee_no||r.employee_id||'')}">${escapeHtml(r.name||'Unknown')} (${escapeHtml(r.employee_no||r.employee_id||'')}) · ${escapeHtml(r.branch||r.department||'Unassigned')}</option>`).join('');if(viewOnlyRows.some(r=>String(r.employee_no||r.employee_id||'')===prior))employee.value=prior;}
 }
-async function loadViewOnlyDashboard(){
-  const data=await apiJSON('/api/view-only/dashboard');
-  viewOnlyPayload=data;viewOnlyRows=Array.isArray(data.attendance)?data.attendance:[];currentDataDate=data.date||'';
+function loadViewOnlyLiveStaffRows(){
+  employees.splice(0,employees.length,...viewOnlyRows.map((r,i)=>mapEmployee({
+    id:r.employee_id,badge_number:r.employee_no,name:r.name,department:r.branch||r.department,
+    designation:r.category||r.designation,shift:r.shift,active:1
+  },i)));
+  const dailyRows=viewOnlyRows.map(r=>({employee_id:r.employee_id,status:r.status||'not_checked_in',
+    clock_in:r.clock_in||'',clock_out:r.clock_out||'',shift:r.shift||'',work_date:r.date||currentDataDate,
+    late_minutes:Number(r.late_minutes||0),early_minutes:Number(r.early_minutes||0),work_minutes:Number(r.work_minutes||0),
+    source:r.source||'read_only_attendance_snapshot'}));
+  liveData.splice(0,liveData.length,...makeLiveRows(employees,dailyRows));
+  updateDepartmentOptions(employees);
+  renderLive();
+}
+async function loadViewOnlyDashboard(dateOverride=''){
+  const liveScreen=document.getElementById('screen-live')?.classList.contains('active');
+  const dateInput=liveScreen?document.getElementById('liveDate'):document.getElementById('viewOnlyDate');
+  const selectedDate=String(dateOverride||dateInput?.value||(liveScreen?today():previousDay()));
+  const dashboardShift=liveScreen?'':(document.getElementById('viewOnlyStaffShift')?.value||'');
+  const query=new URLSearchParams({date:selectedDate});if(dashboardShift)query.set('shift',dashboardShift);
+  const data=await apiJSON('/api/view-only/dashboard?'+query.toString());
+  viewOnlyPayload=data;viewOnlyRows=Array.isArray(data.attendance)?data.attendance:[];currentDataDate=data.date||selectedDate;
+  ['viewOnlyDate','liveDate','ptsLiveDate'].forEach(id=>{const el=document.getElementById(id);if(el){el.max=today();el.value=currentDataDate;}});
   const m=data.metrics||{},am=data.attendance_metrics||{};
   const put=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=Number(value||0).toLocaleString();};
   put('viewOnlyTotalStaff',m.total_staff);put('viewOnlyOsd',m.osd);
   put('viewOnlyOsdPermanent',m.osd_permanent);put('viewOnlyMedicalLeave',m.medical_leave);
   put('viewOnlyPresent',am.present);put('viewOnlyAbsent',am.absent);put('viewOnlyLate',am.late);put('viewOnlyOnLeave',am.on_leave);
   put('viewOnlyShiftDuty',am.shift_duty);put('viewOnlyDutyRest',am.duty_rest);
-  const dateLabel=document.getElementById('viewOnlyDateLabel');if(dateLabel)dateLabel.textContent=`Previous day: ${data.date||'—'}`;
-  const badge=document.querySelector('.demo-badge');if(badge){badge.textContent=`Previous-day attendance only · ${data.date||''}`;badge.style.background='#e0f2fe';badge.style.borderColor='#bae6fd';badge.style.color='#075985';}
-  const dashDate=document.getElementById('dashDate');if(dashDate)dashDate.textContent=data.date||'Previous Day';
-  const pageSub=document.querySelector('#screen-dashboard .page-sub');if(pageSub)pageSub.innerHTML=`Previous-day attendance — <strong>${escapeHtml(data.date||'')}</strong>`;
+  const dateKind=data.date===today()?'Live attendance':data.date===previousDay()?'Previous-day attendance':'Historical attendance';
+  const dateLabel=document.getElementById('viewOnlyDateLabel');if(dateLabel)dateLabel.textContent=`${dateKind}: ${data.date||'—'}`;
+  const badge=document.querySelector('.demo-badge');if(badge){badge.textContent=`${dateKind} · ${data.date||''} · Read only`;badge.style.background='#e0f2fe';badge.style.borderColor='#bae6fd';badge.style.color='#075985';}
+  const dashDate=document.getElementById('dashDate');if(dashDate)dashDate.textContent=data.date||'Attendance date';
+  const pageSub=document.querySelector('#screen-dashboard .page-sub');if(pageSub)pageSub.innerHTML=`${dateKind} — <strong>${escapeHtml(data.date||'')}</strong> · Read-only access`;
+  const attendanceTitle=document.getElementById('viewOnlyAttendanceTitle');if(attendanceTitle)attendanceTitle.textContent=`${dateKind} — Staff Attendance`;
   const branchValues=[...new Set(viewOnlyRows.map(r=>r.branch||r.department||'Unassigned'))].sort((a,b)=>a.localeCompare(b));
   const shiftValues=[...new Set(viewOnlyRows.map(r=>r.shift||'Unassigned'))].sort((a,b)=>a.localeCompare(b));
   const branchFilter=document.getElementById('viewOnlyBranchFilter');
   if(branchFilter){const prior=branchFilter.value;branchFilter.innerHTML='<option value="">All Branches</option>'+branchValues.map(b=>`<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`).join('');if(branchValues.includes(prior))branchFilter.value=prior;}
   const shiftFilter=document.getElementById('viewOnlyShiftFilter');
   if(shiftFilter){const prior=shiftFilter.value;shiftFilter.innerHTML='<option value="">All Shifts</option>'+shiftValues.map(v=>`<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');if(shiftValues.includes(prior))shiftFilter.value=prior;}
+  const staffShift=document.getElementById('viewOnlyStaffShift');if(staffShift&&dashboardShift&&staffShift.value!==dashboardShift)staffShift.value=dashboardShift;
   populateViewOnlyReportFilters(branchValues);
   renderViewOnlyCharts();renderViewOnlyAttendance();renderViewOnlyStaffAnalytics();
+  loadViewOnlyLiveStaffRows();
   if(document.getElementById('screen-employees')?.classList.contains('active'))renderViewOnlyStaffDirectory();
   setViewOnlyDashboardMode(viewOnlyDashboardMode);
   const announcements=document.getElementById('viewOnlyAnnouncements');
   if(announcements){const items=data.announcements||[];announcements.innerHTML=items.length?items.map(a=>`<article class="view-announcement"><strong>${escapeHtml(a.title||'Leave announcement')}</strong><div>${escapeHtml(a.message||'')}</div><small>${escapeHtml(a.start_date||'')} — ${escapeHtml(a.end_date||'')}</small></article>`).join(''):'<div class="access-help">No current leave announcements.</div>';}
+}
+async function loadViewOnlyDateSelection(){
+  const selected=document.getElementById('viewOnlyDate')?.value||previousDay();
+  if(selected>today()){notify('Future attendance dates are not available.','warning');return;}
+  const liveDate=document.getElementById('liveDate');if(liveDate)liveDate.value=selected;
+  await loadViewOnlyDashboard(selected);
 }
 function renderViewOnlyTraineeAttendance(){
   const search=String(document.getElementById('viewOnlyTraineeSearch')?.value||'').trim().toLowerCase();
@@ -733,7 +779,7 @@ function renderViewOnlyTraineeAttendance(){
 async function loadViewOnlyTraineeDashboard(){
   if(currentUser?.role!=='view_only'||!viewOnlyPayload?.date)return;
   const shift=document.getElementById('viewOnlyTraineeShift')?.value||'Morning';
-  const date=viewOnlyPayload.date;
+  const date=document.getElementById('viewOnlyDate')?.value||viewOnlyPayload.date;
   const activity=document.getElementById('viewOnlyTraineeActivityTbody');
   if(activity)activity.innerHTML='<tr><td colspan="5">Loading trainee activity…</td></tr>';
   try{
@@ -743,7 +789,8 @@ async function loadViewOnlyTraineeDashboard(){
     put('viewOnlyTraineeTotal',m.total_enrolled);put('viewOnlyTraineePresent',m.present);put('viewOnlyTraineeAbsent',m.absent);
     put('viewOnlyTraineeLeave',m.leave);put('viewOnlyTraineeLongWeekend',m.long_weekend);put('viewOnlyTraineeOsd',m.osd);
     put('viewOnlyTraineeMedical',m.medical_rest);put('viewOnlyTraineeRepatriate',m.repatriate);
-    const dateLabel=document.getElementById('viewOnlyTraineeDateLabel');if(dateLabel)dateLabel.textContent=`Previous day: ${data.date||date} · ${shift} shift`;
+    const dateKind=(data.date||date)===today()?'Live attendance':(data.date||date)===previousDay()?'Previous-day attendance':'Historical attendance';
+    const dateLabel=document.getElementById('viewOnlyTraineeDateLabel');if(dateLabel)dateLabel.textContent=`${dateKind}: ${data.date||date} · ${shift} shift`;
     const courses=[...new Set(viewOnlyTraineeRows.map(r=>String(r.course_name||'Unassigned')))].sort((a,b)=>a.localeCompare(b));
     const filter=document.getElementById('viewOnlyTraineeCourseFilter');
     if(filter){const prior=filter.value;filter.innerHTML='<option value="">All Courses</option>'+courses.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');if(courses.includes(prior))filter.value=prior;}
@@ -780,7 +827,7 @@ function fillViewOnlyReportSelect(id,values,allLabel){
 async function loadViewOnlyReport(force=false){
   if(currentUser?.role!=='view_only')return;
   const type=document.getElementById('voReportType')?.value||'trainee_morning';
-  const date=currentDataDate||previousDay();
+  const date=document.getElementById('voReportDate')?.value||currentDataDate||previousDay();
   const isTrainee=type.startsWith('trainee_')||type==='continuous_absence';
   const shift=type.endsWith('_evening')?'Evening':'Morning';
   const groupLabel=document.getElementById('voReportGroupLabel'),subgroupLabel=document.getElementById('voReportSubgroupLabel');
@@ -788,7 +835,7 @@ async function loadViewOnlyReport(force=false){
   const groupName=isTrainee?'Course':'Branch',subgroupName=isTrainee?'Platoon':'Category';
   if(groupLabel)groupLabel.textContent=groupName;if(groupHead)groupHead.textContent=groupName;
   if(subgroupLabel)subgroupLabel.textContent=subgroupName;if(subgroupHead)subgroupHead.textContent=subgroupName;
-  const dateInput=document.getElementById('voReportDate');if(dateInput){dateInput.value=date;dateInput.disabled=true;}
+  const dateInput=document.getElementById('voReportDate');if(dateInput){dateInput.value=date;dateInput.max=today();dateInput.disabled=false;}
   const tableBody=document.getElementById('voReportTbody');if(tableBody)tableBody.innerHTML='<tr><td colspan="9">Loading previous-day report data…</td></tr>';
   const banner=document.getElementById('voReportBannerTitle');
   const reportTitles={trainee_morning:'Trainee Morning Attendance Report',trainee_evening:'Trainee Evening Attendance Report',staff_morning:'Staff Morning Attendance Report',staff_evening:'Staff Evening Attendance Report',custom_shift_duty:'Custom Shift Duty Attendance',trainee_long_weekend:'Trainee Long Weekend / Deputation Report',continuous_absence:'Continuous Absence / Return Report'};
@@ -807,7 +854,7 @@ async function loadViewOnlyReport(force=false){
       }));
     }else{
       if(force||!viewOnlyPayload){
-        const payload=await apiJSON('/api/view-only/dashboard');
+        const payload=await apiJSON('/api/view-only/dashboard?'+new URLSearchParams({date}).toString());
         viewOnlyPayload=payload;viewOnlyRows=payload.attendance||[];currentDataDate=payload.date||date;
       }
       rows=viewOnlyRows.slice();
@@ -902,7 +949,9 @@ async function loadRealData(forceDate=false) {
   realLoading=true;
   try {
     if(currentUser?.role==='view_only'){
-      await loadViewOnlyDashboard();
+      const liveActive=document.getElementById('screen-live')?.classList.contains('active');
+      const selected=liveActive?(document.getElementById('liveDate')?.value||today()):(document.getElementById('viewOnlyDate')?.value||previousDay());
+      await loadViewOnlyDashboard(selected);
       return;
     }
     const shift=document.getElementById('staffDashboardShift')?.value||'';
@@ -1081,6 +1130,15 @@ async function removePtsDemoCourse(){
     await loadPtsDashboard();
   }catch(e){notify('Could not remove dummy course: '+englishMessage(e.message),'error');}
 }
+async function loadViewOnlyTraineeLiveDate(){
+  const selected=document.getElementById('ptsLiveDate')?.value||today();
+  if(currentUser?.role==='view_only'){
+    const liveDate=document.getElementById('liveDate');if(liveDate)liveDate.value=selected;
+    const dashboardDate=document.getElementById('viewOnlyDate');if(dashboardDate)dashboardDate.value=selected;
+    await loadViewOnlyDashboard(selected);
+  }
+  await loadPtsLiveAttendance();
+}
 async function loadPtsLiveAttendance(){
   const dateEl=document.getElementById('ptsLiveDate'),shiftEl=document.getElementById('ptsLiveShift');
   if(dateEl&&!dateEl.value)dateEl.value=currentDataDate||today();
@@ -1116,12 +1174,17 @@ function ptsStatusBadge(status){
 
 async function loadPtsAttendance(){
   const dateEl=document.getElementById('ptsAttendanceDate'),shiftEl=document.getElementById('ptsAttendanceShift');
-  if(dateEl&&!dateEl.value)dateEl.value=currentDataDate||today();
+  if(dateEl&&!dateEl.value)dateEl.value=currentUser?.role==='view_only'?(viewOnlyPayload?.date||previousDay()):(currentDataDate||today());
+  if(dateEl&&currentUser?.role==='view_only')dateEl.max=today();
   const date=dateEl?.value||today(),shift=shiftEl?.value||'Morning';
   const body=document.getElementById('ptsAttendanceTbody');if(body)body.innerHTML='<tr><td colspan="8">Loading trainee attendance…</td></tr>';
   try{const data=await apiJSON('/api/pts/attendance?'+new URLSearchParams({date,shift}).toString());
     const rows=data.items||[];if(!body)return;
-    body.innerHTML=rows.length?rows.map(r=>`<tr data-pts-attendance-row="${Number(r.id)}"><td><strong>${escapeHtml(r.employee_no)}</strong></td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.course_name||'—')}</td><td>${escapeHtml(r.platoon||'—')}</td><td><select class="form-input pts-attendance-status" id="ptsAttendanceStatus_${Number(r.id)}"><option value="">Not Marked</option><option value="present" ${r.attendance_status==='present'?'selected':''}>Present</option><option value="absent" ${r.attendance_status==='absent'?'selected':''}>Absent</option><option value="late" ${r.attendance_status==='late'?'selected':''}>Late</option><option value="early_arrival" ${r.attendance_status==='early_arrival'?'selected':''}>Early Arrival</option><option value="leave" ${r.attendance_status==='leave'?'selected':''}>Leave</option><option value="outdoor_leave" ${r.attendance_status==='outdoor_leave'?'selected':''}>Outdoor Leave</option><option value="osd" ${r.attendance_status==='osd'?'selected':''}>OSD</option><option value="medical_rest" ${r.attendance_status==='medical_rest'?'selected':''}>Medical Rest</option><option value="long_weekend" ${r.attendance_status==='long_weekend'?'selected':''}>Long Weekend</option></select></td><td><input class="form-input pts-attendance-time" id="ptsAttendanceIn_${Number(r.id)}" type="time" value="${escapeHtml(r.check_in||'')}"></td><td><input class="form-input pts-attendance-time" id="ptsAttendanceOut_${Number(r.id)}" type="time" value="${escapeHtml(r.check_out||'')}"></td><td><button class="btn btn-outline btn-sm" data-permission="attendance_edit" onclick="savePtsAttendanceRow(${Number(r.id)})">Save</button></td></tr>`).join(''):'<tr><td colspan="8">No active trainees found. Import the Manawan trainee roster first.</td></tr>';
+    if(currentUser?.role==='view_only'){
+      body.innerHTML=rows.length?rows.map(r=>`<tr><td><strong>${escapeHtml(r.employee_no||'')}</strong></td><td>${escapeHtml(r.name||'')}</td><td>${escapeHtml(r.course_name||'—')}</td><td>${escapeHtml(r.platoon||'—')}</td><td>${ptsStatusBadge(r.attendance_status||'not_marked')}</td><td>${escapeHtml(r.check_in||'—')}</td><td>${escapeHtml(r.check_out||'—')}</td><td>Read only</td></tr>`).join(''):'<tr><td colspan="8">No active trainees found.</td></tr>';
+    }else{
+      body.innerHTML=rows.length?rows.map(r=>`<tr data-pts-attendance-row="${Number(r.id)}"><td><strong>${escapeHtml(r.employee_no)}</strong></td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.course_name||'—')}</td><td>${escapeHtml(r.platoon||'—')}</td><td><select class="form-input pts-attendance-status" id="ptsAttendanceStatus_${Number(r.id)}"><option value="">Not Marked</option><option value="present" ${r.attendance_status==='present'?'selected':''}>Present</option><option value="absent" ${r.attendance_status==='absent'?'selected':''}>Absent</option><option value="late" ${r.attendance_status==='late'?'selected':''}>Late</option><option value="early_arrival" ${r.attendance_status==='early_arrival'?'selected':''}>Early Arrival</option><option value="leave" ${r.attendance_status==='leave'?'selected':''}>Leave</option><option value="outdoor_leave" ${r.attendance_status==='outdoor_leave'?'selected':''}>Outdoor Leave</option><option value="osd" ${r.attendance_status==='osd'?'selected':''}>OSD</option><option value="medical_rest" ${r.attendance_status==='medical_rest'?'selected':''}>Medical Rest</option><option value="long_weekend" ${r.attendance_status==='long_weekend'?'selected':''}>Long Weekend</option></select></td><td><input class="form-input pts-attendance-time" id="ptsAttendanceIn_${Number(r.id)}" type="time" value="${escapeHtml(r.check_in||'')}"></td><td><input class="form-input pts-attendance-time" id="ptsAttendanceOut_${Number(r.id)}" type="time" value="${escapeHtml(r.check_out||'')}"></td><td><button class="btn btn-outline btn-sm" data-permission="attendance_edit" onclick="savePtsAttendanceRow(${Number(r.id)})">Save</button></td></tr>`).join(''):'<tr><td colspan="8">No active trainees found. Import the Manawan trainee roster first.</td></tr>';
+    }
     applyRolePermissions();
   }catch(e){if(body)body.innerHTML=`<tr><td colspan="8">${escapeHtml(englishMessage(e.message))}</td></tr>`;}
 }
@@ -1393,7 +1456,7 @@ async function savePtsRecord(event){
 
 // ── NAVIGATION ──────────────────────────────────────────────────────────────
 function showScreen(name,el){
-  if(currentUser?.role==='view_only'&&name!=='dashboard'){notify('View Only account ko sirf Dashboard aur previous-day attendance ki access hai.','error');return;}
+  if(currentUser?.role==='view_only'&&!new Set(['dashboard','live','trainees','pts-trainee-attendance','employees','pts-trainee-leave','pts-trainee-osd','pts-trainee-osd-permission','pts-staff-osd','pts-staff-leave','pts-staff-osd-permanent','pts-duty-rest','leave','records','discrepancies','reports']).has(name)){notify('This system page is reserved for administrators.','error');return;}
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   const screen=document.getElementById('screen-'+name);if(!screen)return;
@@ -1428,7 +1491,7 @@ function renderLive(){
     if(search&&!r.name.toLowerCase().includes(search)&&!r.id.toLowerCase().includes(search)&&!String(r.dept||'').toLowerCase().includes(search))return false;
     if(dept&&r.dept!==dept)return false;
     if(shift&&!shiftMatchesFront(r.shift,shift))return false;
-    if(status&&r.status!==status)return false;
+    if(status&&r.status!==status&&r.arrivalFlag!==status)return false;
     return true;
   });
   if(liveSort.col){
@@ -1443,7 +1506,7 @@ function renderLive(){
   if(livePage>pages)livePage=1;
   const slice=data.slice((livePage-1)*pp,livePage*pp);
   document.getElementById('liveTbody').innerHTML=slice.map(r=>`
-    <tr style="cursor:pointer" onclick='openEmpModal(${JSON.stringify(r)})'>
+    <tr style="cursor:pointer" onclick='if(currentUser?.role!=="view_only")openEmpModal(${JSON.stringify(r)})'>
       <td>${avEl(r)}</td><td style="font-family:monospace;font-size:12px">${r.id}</td>
       <td><strong>${r.name}</strong></td><td>${r.dept}</td><td style="font-size:12px">${r.shift}</td>
       <td>${r.schedIn}</td>
@@ -1501,7 +1564,7 @@ function renderRecords(){
   const status=document.getElementById('recStatus').value;
   const data=recData.filter(r=>{
     if(dept&&r.dept!==dept)return false;
-    if(status&&r.status!==status)return false;
+    if(status&&r.status!==status&&r.arrivalFlag!==status)return false;
     return true;
   });
   const pp=15,total=data.length,pages=Math.ceil(total/pp);
@@ -1804,14 +1867,15 @@ function applyPermissions() {
   if(fullDashboard)fullDashboard.style.display=isViewOnly?'none':'';
   if(viewDashboard)viewDashboard.style.display=isViewOnly?'block':'none';
   const standardReports=document.getElementById('standardReportsContent'),viewOnlyReports=document.getElementById('viewOnlyReportsContent');
-  if(standardReports)standardReports.style.display=isViewOnly?'none':'';
-  if(viewOnlyReports)viewOnlyReports.style.display=isViewOnly?'block':'none';
+  if(standardReports)standardReports.style.display='';
+  if(viewOnlyReports)viewOnlyReports.style.display='none';
   const standardNav=document.getElementById('standardRoleNavigation'),viewOnlyNav=document.getElementById('viewOnlyNavigation');
-  if(standardNav)standardNav.style.display=isViewOnly?'none':'';
-  if(viewOnlyNav)viewOnlyNav.style.display=isViewOnly?'flex':'none';
-  document.querySelectorAll('[data-view-only-hide]').forEach(el=>el.classList.toggle('role-hidden',isViewOnly));
-  const deviceNav=document.getElementById('deviceNavList');if(deviceNav)deviceNav.classList.toggle('role-hidden',isViewOnly);
-  ['.tb-search','.aplp-app-home','#apNotificationBell'].forEach(selector=>{const el=document.querySelector(selector);if(el)el.classList.toggle('role-hidden',isViewOnly);});
+  if(standardNav)standardNav.style.display='';
+  if(viewOnlyNav)viewOnlyNav.style.display='none';
+  // View Only can browse every business-data screen, but system configuration
+  // and infrastructure monitoring remain unavailable.
+  document.querySelectorAll('#standardRoleNavigation [data-screen="device"],#standardRoleNavigation [data-screen="redis"],#deviceNavList').forEach(el=>el.classList.toggle('role-hidden',isViewOnly));
+  ['.aplp-app-home','#apNotificationBell'].forEach(selector=>{const el=document.querySelector(selector);if(el)el.classList.toggle('role-hidden',isViewOnly);});
   const name=currentUser?.display_name||'AttendPro User';
   const roleName=({view_only:'View Only User',supervisor:'Supervisor',super_admin:'Super Admin'})[currentUser?.role]||'User';
   const sn=document.getElementById('sidebarUserName'),sr=document.getElementById('sidebarUserRole'),av=document.getElementById('userAvatar');
@@ -1863,15 +1927,18 @@ async function initAuth() {
 async function loginUser(event) {
   if(event)event.preventDefault();
   const error=document.getElementById('loginError');error.style.display='none';
+  let result;
   try {
-    const result=await apiJSON('/api/auth/login',{method:'POST',body:JSON.stringify({username:document.getElementById('loginUsername').value.trim(),password:document.getElementById('loginPassword').value})});
-    currentUser=result.user;
-    document.body.classList.remove('portal-login-open');
-    document.getElementById('loginOverlay').classList.remove('open');
-    document.getElementById('loginPassword').value='';
-    applyPermissions();
-    await loadRealData(true);
-  } catch(e) {error.textContent=englishMessage(e.message||'Login failed. Please try again.');error.style.display='block';}
+    // The API permits /api/auth/login even when an older View Only session cookie exists,
+    // so a browser can switch to a Supervisor or Super Admin account without a stale 403.
+    result=await apiJSON('/api/auth/login',{method:'POST',body:JSON.stringify({username:document.getElementById('loginUsername').value.trim(),password:document.getElementById('loginPassword').value})});
+  } catch(e) {error.textContent=englishMessage(e.message||'Login failed. Please try again.');error.style.display='block';return;}
+  currentUser=result.user;
+  document.body.classList.remove('portal-login-open');
+  document.getElementById('loginOverlay').classList.remove('open');
+  document.getElementById('loginPassword').value='';
+  applyPermissions();
+  await loadRealData(true);
 }
 async function logoutUser() {
   if(!currentUser)return;
@@ -2081,7 +2148,7 @@ function setViewOnlyRecordPageTitle(name,isViewOnly){
     'pts-trainee-osd':['Trainee OSD','Read-only trainee OSD records.'],
     'pts-trainee-osd-permission':['Trainee OSD Permission','Read-only trainee OSD permission records.'],
     'pts-staff-osd':['Staff OSD','Read-only staff OSD records.'],
-    'pts-staff-leave':['Staff OSD Permission','Read-only staff OSD permission records.'],
+    'pts-staff-leave':['Staff Leave','Read-only staff leave records.'],
     'pts-staff-osd-permanent':['Staff OSD Permanent','Read-only permanent OSD records for staff.'],
     'pts-duty-rest':['Staff Duty Rest','Read-only staff duty-rest records.']
   };
@@ -2100,13 +2167,13 @@ function setViewOnlyRecordPageTitle(name,isViewOnly){
 }
 function showScreen(name,el) {
   const isViewOnly=currentUser?.role==='view_only';
-  const viewOnlyScreens=new Set(['dashboard','employees','pts-trainee-leave','pts-trainee-osd','pts-trainee-osd-permission','pts-staff-osd','pts-staff-leave','pts-staff-osd-permanent','pts-duty-rest','reports']);
-  if(isViewOnly&&!viewOnlyScreens.has(name)){notify('This page is not available to the View Only account.','error');return;}
+  const viewOnlyScreens=new Set(['dashboard','live','trainees','pts-trainee-attendance','employees','pts-trainee-leave','pts-trainee-osd','pts-trainee-osd-permission','pts-staff-osd','pts-staff-leave','pts-staff-osd-permanent','pts-duty-rest','leave','records','discrepancies','reports']);
+  if(isViewOnly&&!viewOnlyScreens.has(name)){notify('This system page is reserved for administrators.','error');return;}
   const target=document.getElementById('screen-'+name);if(!target)return;
   document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(x=>x.classList.remove('active'));
   target.classList.add('active');
-  const navRoot=document.getElementById(isViewOnly?'viewOnlyNavigation':'standardRoleNavigation');
+  const navRoot=document.getElementById('standardRoleNavigation');
   const navItem=(el&&navRoot?.contains(el))?el:(navRoot?.querySelector(`[data-screen="${name}"]`)||el);
   if(navItem)navItem.classList.add('active');
   if(isViewOnly&&navItem){
@@ -2117,12 +2184,15 @@ function showScreen(name,el) {
     }
   }
   setViewOnlyRecordPageTitle(name,isViewOnly);
-  if(name==='live')setLiveAttendanceMode(liveAttendanceMode);
+  if(name==='live'){
+    if(isViewOnly){const day=today();const liveDate=document.getElementById('liveDate');if(liveDate){liveDate.max=day;if(!liveDate.value||liveDate.value<day)liveDate.value=day;}const traineeDate=document.getElementById('ptsLiveDate');if(traineeDate){traineeDate.max=day;if(!traineeDate.value||traineeDate.value<day)traineeDate.value=day;}loadViewOnlyDashboard(liveDate?.value||day);}
+    setLiveAttendanceMode(liveAttendanceMode);
+  }
   if(name==='employees'){
     const title=document.querySelector('#screen-employees .page-title'),sub=document.querySelector('#screen-employees .page-sub');
     if(title&&!title.dataset.defaultTitle)title.dataset.defaultTitle=title.textContent;
     if(sub&&!sub.dataset.defaultText)sub.dataset.defaultText=sub.textContent;
-    if(isViewOnly){if(title)title.textContent='All Staff';if(sub)sub.textContent=`${viewOnlyRows.length.toLocaleString()} active staff · Previous-day attendance ${viewOnlyPayload?.date||''} · Read only`;}
+    if(isViewOnly){if(title)title.textContent='All Staff';const dateKind=viewOnlyPayload?.date===today()?'Live attendance':viewOnlyPayload?.date===previousDay()?'Previous-day attendance':'Historical attendance';if(sub)sub.textContent=`${viewOnlyRows.length.toLocaleString()} active staff · ${dateKind} ${viewOnlyPayload?.date||''} · Read only`;}
     else{if(title)title.textContent=title.dataset.defaultTitle||'PTS Staff Directory';if(sub)sub.textContent=sub.dataset.defaultText||'Police Training College Lahore staff profiles';}
     renderEmployees();
   }
@@ -2131,38 +2201,32 @@ function showScreen(name,el) {
   if(name==='pts-trainee-leave')loadPtsRecords('leave','trainee',isViewOnly?'leave_only':'');
   if(name==='pts-trainee-osd')loadPtsRecords('osd','trainee');
   if(name==='pts-trainee-osd-permission')loadPtsRecords('leave','trainee','osd_permission');
-  if(name==='pts-staff-leave')loadPtsRecords('leave','staff',isViewOnly?'osd_permission':'');
+  if(name==='pts-staff-leave')loadPtsRecords('leave','staff');
   if(name==='pts-staff-osd')loadPtsRecords('osd','staff');
   if(name==='pts-staff-osd-permanent')loadPtsRecords('osd_permanent','staff');
   if(name==='pts-duty-rest')loadPtsRecords('duty_rest','staff');
   if(name==='leave')loadLeaveManagement();
+  if(name==='discrepancies')loadDiscrepancies();
   if(name==='dashboard'&&ptsDashboardMode==='trainee'&&!isViewOnly)loadPtsDashboard();
   if(name==='records'){if(!document.getElementById('recFrom').value)setDefaultDates();renderRecords();}
   if(name==='device')loadAccessSettings();
   if(name==='settings'){loadAccessSettings();renderApSettings();}
   if(name==='users')loadUsers();
   if(name==='reports'){
-    const day=currentDataDate||previousDay();
+    const day=isViewOnly?(currentDataDate||previousDay()):(currentDataDate||previousDay());
     const standardReports=document.getElementById('standardReportsContent'),viewOnlyReports=document.getElementById('viewOnlyReportsContent');
-    if(standardReports)standardReports.style.display=isViewOnly?'none':'';
-    if(viewOnlyReports)viewOnlyReports.style.display=isViewOnly?'block':'none';
+    if(standardReports)standardReports.style.display='';
+    if(viewOnlyReports)viewOnlyReports.style.display='none';
     const pageTitle=document.querySelector('#screen-reports .page-title'),pageSub=document.querySelector('#screen-reports .page-sub');
     if(pageTitle&&!pageTitle.dataset.defaultTitle)pageTitle.dataset.defaultTitle=pageTitle.textContent;
     if(pageSub&&!pageSub.dataset.defaultText)pageSub.dataset.defaultText=pageSub.textContent;
-    if(isViewOnly){
-      if(pageTitle)pageTitle.textContent='Attendance & Absence Reports';
-      if(pageSub)pageSub.textContent='Trainee / Staff attendance, Custom Shift Duty, Long Weekend and Continuous Absence reporting center.';
-      const reportDate=document.getElementById('voReportDate');if(reportDate)reportDate.value=day;
-      loadViewOnlyReport(true);
-    }else{
-      if(pageTitle)pageTitle.textContent=pageTitle.dataset.defaultTitle||'Reports & Exports';
-      if(pageSub)pageSub.textContent=pageSub.dataset.defaultText||'Generate, preview, and print attendance reports';
-      const dateIds=['rptFrom','rptTo','ptsReportFrom','ptsReportTo'];
-      dateIds.forEach(id=>{const input=document.getElementById(id);if(input){if(!input.value)input.value=day;input.disabled=false;}});
-      const reportHelp=document.getElementById('reportEditHelp');
-      if(reportHelp)reportHelp.textContent='Generate a report using the selected dates. Edit permitted attendance cells in the preview, then choose Save Changes to Supabase. Original biometric data is never changed.';
-      loadTraineeReportDefaults();
-    }
+    if(pageTitle)pageTitle.textContent=isViewOnly?'Attendance Reports — Read Only':(pageTitle.dataset.defaultTitle||'Reports & Exports');
+    if(pageSub)pageSub.textContent=isViewOnly?'Generate, view, search, export and print staff and trainee attendance reports. Editing is disabled.':(pageSub.dataset.defaultText||'Generate, preview, and print attendance reports');
+    const dateIds=['rptFrom','rptTo','ptsReportFrom','ptsReportTo'];
+    dateIds.forEach(id=>{const input=document.getElementById(id);if(input){if(!input.value)input.value=day;input.disabled=false;if(isViewOnly)input.max=today();}});
+    const reportHelp=document.getElementById('reportEditHelp');
+    if(reportHelp)reportHelp.textContent=isViewOnly?'View Only: select a date range, preview, search, export or print reports. Attendance edits and imports are disabled.':'Generate a report using the selected dates. Edit permitted attendance cells in the preview, then choose Save Changes to Supabase. Original biometric data is never changed.';
+    loadTraineeReportDefaults();
   }else{
     ['rptFrom','rptTo','ptsReportFrom','ptsReportTo'].forEach(id=>{const input=document.getElementById(id);if(input)input.disabled=false;});
     const pageTitle=document.querySelector('#screen-reports .page-title'),pageSub=document.querySelector('#screen-reports .page-sub');
@@ -2494,6 +2558,7 @@ async function loadTraineeReport(){
   if(from>to){notify('From date must be before or equal to To date.','error');return;}
   try{
     const q=new URLSearchParams({from_date:from,to_date:to});if(shift)q.set('shift',shift);
+    const search=document.getElementById('ptsReportSearch')?.value?.trim()||'';if(search)q.set('search',search);
     const result=await apiJSON('/api/pts/attendance/history?'+q.toString());
     ptsReportRows=result.items||[];
     if(body)body.innerHTML=ptsReportRows.length?ptsReportRows.map(r=>`<tr><td>${escapeHtml(r.employee_no||'')}</td><td><strong>${escapeHtml(r.name||'')}</strong></td><td>${escapeHtml(r.course_name||'—')}</td><td>${escapeHtml(r.platoon||'—')}</td><td>${escapeHtml(r.attendance_date||'')}</td><td>${escapeHtml(r.shift||'')}</td><td>${escapeHtml(r.check_in||'—')}</td><td>${escapeHtml(r.check_out||'—')}</td><td>${ptsStatusBadge(r.status||'not_marked')}</td></tr>`).join(''):'<tr><td colspan="9">No trainee attendance records were found for this period.</td></tr>';

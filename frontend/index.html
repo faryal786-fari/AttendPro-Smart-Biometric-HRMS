@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="attendpro-build" content="2026-12-01-viewonly-nav-v4">
+<meta name="attendpro-build" content="2026-12-02-viewonly-full-readonly-v1">
 <meta name="description" content="Police Training College Lahore, Manawan Campus — institutional information and the secure AttendPro trainee and staff management portal.">
 <meta name="theme-color" content="#102b3b">
 <meta property="og:title" content="Police Training College Lahore · Manawan Campus | AttendPro">
@@ -13,11 +13,11 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="icon" href="/assets/ptc-college-crest.png" type="image/png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-<link rel="stylesheet" href="/src/styles/main.css?v=2026-12-01-viewonly-nav-v4">
+<link rel="stylesheet" href="/src/styles/main.css?v=2026-12-02-viewonly-full-readonly-v1">
 
 <link rel="preload" as="image" href="/assets/ptc-manawan-hero-campus.webp" type="image/webp">
 <link rel="preload" as="image" href="/assets/ptc-manawan-login-parade.webp" type="image/webp">
-  <link rel="stylesheet" href="/src/styles/ptc-ui-enhancements.css?v=20261201-viewonly-nav-v4">
+  <link rel="stylesheet" href="/src/styles/ptc-ui-enhancements.css?v=20261202-viewonly-full-readonly-v1">
 <link rel="stylesheet" href="/src/styles/ptc-login-staff-polish.css?v=20261127-ui-polish">
 </head>
 
@@ -340,7 +340,8 @@
 
   <div class="sb-section">Leave &amp; Permissions</div>
   <div class="nav-item" onclick="showScreen('pts-trainee-leave',this)" data-screen="pts-trainee-leave"><span class="nav-label">Trainee Leave</span></div>
-  <div class="nav-item" onclick="showScreen('pts-trainee-osd',this)" data-screen="pts-trainee-osd"><span class="nav-label">Trainee OSD / Permission</span></div>
+  <div class="nav-item" onclick="showScreen('pts-trainee-osd',this)" data-screen="pts-trainee-osd"><span class="nav-label">Trainee OSD</span></div>
+  <div class="nav-item" onclick="showScreen('pts-trainee-osd-permission',this)" data-screen="pts-trainee-osd-permission" data-view-only-only><span class="nav-label">Trainee OSD Permission</span></div>
   <div class="nav-item" onclick="showScreen('pts-staff-leave',this)" data-screen="pts-staff-leave"><span class="nav-label">Staff Leave</span></div>
   <div class="nav-item" onclick="showScreen('pts-staff-osd',this)" data-screen="pts-staff-osd"><span class="nav-label">Staff OSD / Permission</span></div>
   <div class="nav-item" onclick="showScreen('pts-staff-osd-permanent',this)" data-screen="pts-staff-osd-permanent"><span class="nav-label">Staff OSD Permanent</span></div>
@@ -619,9 +620,14 @@
     <button type="button" id="viewOnlyModeTrainee" class="active" role="tab" aria-selected="true" onclick="setViewOnlyDashboardMode('trainee')">♙ Trainee</button>
     <button type="button" id="viewOnlyModeStaff" role="tab" aria-selected="false" onclick="setViewOnlyDashboardMode('staff')">♙ Staff</button>
   </div>
+  <div class="vo-dashboard-toolbar" style="margin:12px 0">
+    <div><strong>Attendance Date</strong><span>Previous day by default · today and earlier dates available</span></div>
+    <label class="vo-shift-picker">Date <input class="f-input" type="date" id="viewOnlyDate" onchange="loadViewOnlyDateSelection()"></label>
+  </div>
   <div id="viewOnlyStaffDashboard">
   <div class="vo-dashboard-toolbar">
-    <div><strong>Previous-Day Attendance Overview</strong><span id="viewOnlyDateLabel">Loading previous day…</span></div>
+    <div><strong>Staff Attendance Overview</strong><span id="viewOnlyDateLabel">Loading attendance date…</span></div>
+    <label class="vo-shift-picker">Shift <select id="viewOnlyStaffShift" onchange="loadViewOnlyDateSelection()"><option value="">All Shifts</option><option>Morning</option><option>General</option><option>Evening</option></select></label>
     <button class="btn btn-outline btn-sm" type="button" onclick="loadViewOnlyDashboard()">↻ Refresh</button>
   </div>
   <div class="view-only-kpi-grid">
@@ -695,7 +701,7 @@
     <div id="viewOnlyAnnouncements" class="view-announcement-list"><div class="access-help">No current announcements.</div></div>
   </div>
   <div class="card" style="margin-top:16px">
-    <div class="card-hdr"><span class="card-title">Previous Day Attendance</span><span class="access-help" id="viewOnlyAttendanceCount">Loading staff records…</span></div>
+    <div class="card-hdr"><span class="card-title" id="viewOnlyAttendanceTitle">Staff Attendance</span><span class="access-help" id="viewOnlyAttendanceCount">Loading staff records…</span></div>
     <div class="vo-table-filters">
       <input class="f-input" type="search" id="viewOnlySearch" placeholder="Search employee name, ID or branch…" oninput="renderViewOnlyAttendance()" autocomplete="off">
       <select class="f-input" id="viewOnlyBranchFilter" onchange="renderViewOnlyAttendance()"><option value="">All Branches</option></select>
@@ -709,7 +715,7 @@
   </div><!-- /viewOnlyStaffDashboard -->
   <div id="viewOnlyTraineeDashboard" style="display:none">
     <div class="vo-dashboard-toolbar">
-      <div><strong>Previous-Day Trainee Attendance Overview</strong><span id="viewOnlyTraineeDateLabel">Loading previous day…</span></div>
+      <div><strong>Trainee Attendance Overview</strong><span id="viewOnlyTraineeDateLabel">Loading attendance date…</span></div>
       <label class="vo-shift-picker">Shift <select id="viewOnlyTraineeShift" onchange="loadViewOnlyTraineeDashboard()"><option>Morning</option><option>Evening</option></select></label>
     </div>
     <div class="view-only-kpi-grid">
@@ -808,7 +814,7 @@
   <select class="f-input" id="liveStatus" onchange="renderLive()">
     <option value="">All Status</option>
     <option>Present</option><option>Late</option><option>Absent</option>
-    <option>On Leave</option><option>Early Arrival</option><option>Not Checked In</option>
+    <option>On Leave</option><option>Early Arrival</option><option>OSD</option><option>Duty Rest</option><option>Shift Duty</option><option>Not Checked In</option>
   </select>
   <button class="btn btn-outline btn-sm" onclick="clearFilters()">✕ Clear</button>
   <button class="btn btn-outline btn-sm" onclick="exportApLiveRecords('csv')">Export CSV</button>
@@ -840,7 +846,7 @@
 </div>
 </div>
 <div id="liveTraineeView" style="display:none">
-  <div class="pts-dashboard-toolbar"><label>Attendance date <input type="date" id="ptsLiveDate"></label><label>Shift <select id="ptsLiveShift"><option>Morning</option><option>Evening</option></select></label><button class="btn btn-outline btn-sm" onclick="loadPtsLiveAttendance()">↻ Refresh</button></div>
+  <div class="pts-dashboard-toolbar"><label>Attendance date <input type="date" id="ptsLiveDate" onchange="loadViewOnlyTraineeLiveDate()"></label><label>Shift <select id="ptsLiveShift" onchange="loadPtsLiveAttendance()"><option>Morning</option><option>Evening</option></select></label><button class="btn btn-outline btn-sm" onclick="loadPtsLiveAttendance()">↻ Refresh</button></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Employee ID / Cap No.</th><th>Trainee Name</th><th>Course</th><th>Platoon</th><th>Shift</th><th>Check In</th><th>Check Out</th><th>Status</th></tr></thead><tbody id="ptsLiveTbody"><tr><td colspan="8">Loading trainee attendance…</td></tr></tbody></table></div></div>
 </div>
 </div>
@@ -1036,6 +1042,7 @@
     <label class="form-label">From <input class="f-input" type="date" id="ptsReportFrom"></label>
     <label class="form-label">To <input class="f-input" type="date" id="ptsReportTo"></label>
     <label class="form-label">Shift <select class="f-input" id="ptsReportShift"><option value="">All Shifts</option><option>Morning</option><option>Evening</option></select></label>
+    <label class="form-label">Employee ID / Name <input class="f-input" id="ptsReportSearch" type="search" placeholder="Search trainee ID or name"></label>
     <button class="btn btn-primary btn-sm" onclick="loadTraineeReport()">Preview Trainee Report</button>
     <button class="btn btn-outline btn-sm" onclick="exportTraineeReportCsv()">Export CSV</button>
   </div>
@@ -1528,7 +1535,7 @@
 <div id="apActionDialog" role="dialog" aria-modal="true" aria-labelledby="apDialogTitle"><div class="ap-dialog-box"><h3 id="apDialogTitle" style="font-size:17px;margin-bottom:10px">Confirm action</h3><div id="apDialogMessage" style="font-size:13px"></div><div id="apDialogInputWrap" style="display:none"><input id="apDialogInput" type="text" autocomplete="off"></div><div class="ap-dialog-actions"><button type="button" id="apDialogCancel" class="btn btn-outline">Cancel</button><button type="button" id="apDialogOK" class="btn btn-primary">Continue</button></div></div></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="/src/js/attendpro-app.js?v=2026-12-01-viewonly-nav-v4"></script>
+<script src="/src/js/attendpro-app.js?v=2026-12-02-viewonly-full-readonly-v1"></script>
 
 <script src="/src/js/public-landing.js?v=2026-11-26-ptc-frontend-refresh-v6"></script>
 

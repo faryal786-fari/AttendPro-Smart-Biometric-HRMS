@@ -322,9 +322,34 @@ def auth_guard(request:Request,credentials: Optional[HTTPBasicCredentials]=Depen
  if not user:
   raise HTTPException(401,'Login required')  # Never emit WWW-Authenticate: browser-native Basic Auth popup
 
+# View Only is a read-only data-access role, not a dashboard-only role.
+# These GET routes expose business/attendance data only. System users, settings,
+# device configuration, scheduler controls and cache internals remain privileged.
+_VIEW_ONLY_GET_PATHS = {
+ '/api/auth/status','/api/health','/api/dashboard','/api/view-only/dashboard','/api/pts/dashboard',
+ '/api/attendance','/api/attendance/history','/api/attendance/provenance',
+ '/api/pts/trainees','/api/pts/attendance','/api/pts/attendance/history','/api/pts/records',
+ '/api/pts/leave-announcements','/api/pts/holidays','/api/discrepancies',
+ '/api/employees','/api/imports','/api/export'
+}
+_VIEW_ONLY_AUTH_POST_PATHS = {'/api/auth/login','/api/auth/logout','/api/auth/refresh'}
+
+def view_only_request_allowed(method:str,path:str)->bool:
+ method=str(method or 'GET').upper()
+ if method in ('GET','HEAD'):
+  if path in _VIEW_ONLY_GET_PATHS:return True
+  if re.fullmatch(r'/api/employee/\d+',path):return True
+  if path.startswith('/api/pts/templates/'):return True
+  return False
+ # Report generation creates a downloadable file only; it never writes attendance.
+ if method=='POST' and path=='/api/reports/excel':return True
+ if method=='POST' and path in _VIEW_ONLY_AUTH_POST_PATHS:return True
+ return False
+
 def require_roles(request:Request,*roles):
  user=cloud.identity(request.cookies.get('attendpro_cloud_access',''),force=True) if CLOUD_ENABLED else session_user(request)
  if not user:raise HTTPException(401,'Login required')
+ if user.get('role')=='view_only' and view_only_request_allowed(request.method,request.url.path):return user
  if user.get('role') not in roles:raise HTTPException(403,'Your role does not allow this action.')
  return user
 
@@ -528,13 +553,18 @@ def staff_category_summary(db,work_day,shift,staff_state):
 def yesterday_iso():
  return (local_now().date()-timedelta(days=1)).isoformat()
 
-def _view_only_dashboard_payload():
- # View Only remains restricted to the previous local day. The richer visual
- # dashboard is derived from this same read-only snapshot; no write path is added.
- day=yesterday_iso()
+def _view_only_dashboard_payload(work_day=None,shift=''):
+ # View Only can inspect today's live data or any earlier stored date. The
+ # default remains yesterday so opening the dashboard never silently switches
+ # the default report away from the previous completed day.
+ day=str(work_day or yesterday_iso())
+ try:day=date.fromisoformat(day).isoformat()
+ except ValueError:raise HTTPException(400,'Date must use YYYY-MM-DD.')
+ if day>today_iso():raise HTTPException(403,'View Only accounts cannot view future attendance dates.')
+ shift=str(shift or '').strip()
  with connection() as db:
-  state=_staff_attendance_overrides(db,day,'')
-  metrics=overview(db,day,'',state)
+  state=_staff_attendance_overrides(db,day,shift)
+  metrics=overview(db,day,shift,state)
   raw=rows_as_dict(db.execute('''SELECT e.id,e.badge_number,e.name,e.department,e.designation,e.shift,
     d.status,d.clock_in,d.clock_out,d.shift daily_shift
     FROM employees e LEFT JOIN daily d ON d.employee_id=e.id AND d.work_date=?
@@ -542,6 +572,7 @@ def _view_only_dashboard_payload():
   attendance=[]
   for row in raw:
    ident=int(row['id'])
+   if ident not in state['employees']:continue
    is_osd=ident in state['osd_ids']
    is_osd_permanent=ident in state['osd_permanent_ids']
    is_medical_leave=ident in state['medical_ids']
@@ -600,8 +631,8 @@ def _view_only_dashboard_payload():
   distribution[status]+=1
   add_group(branch_map,'branch',row['branch'],status,row)
   add_group(category_map,'category',row.get('category') or 'Staff',status,row)
-  shift=str(row.get('shift') or 'Unassigned').strip() or 'Unassigned'
-  shift_item=shift_map.setdefault(shift,{'shift':shift,'total':0,'present':0,'late':0,'absent':0,
+  row_shift=str(row.get('shift') or 'Unassigned').strip() or 'Unassigned'
+  shift_item=shift_map.setdefault(row_shift,{'shift':row_shift,'total':0,'present':0,'late':0,'absent':0,
     'on_leave':0,'unknown':0,'osd':0,'duty_rest':0,'shift_duty':0})
   shift_item['total']+=1
   if status in ('present','late','early_arrival'):
@@ -631,7 +662,8 @@ def _view_only_dashboard_payload():
   'attendance_percentage','absence_percentage','missing_check_in','missing_check_out','incomplete',
   'osd','osd_permanent','medical_leave')}
  public_metrics.update({'shift_duty':metrics.get('shift_duty',0),'duty_rest':metrics.get('duty_rest',0)})
- return {'date':day,'metrics':public_metrics,'attendance_metrics':attendance_metrics,
+ return {'date':day,'shift':shift or 'All Shifts','is_today':day==today_iso(),
+         'metrics':public_metrics,'attendance_metrics':attendance_metrics,
          'attendance':attendance,'distribution':distribution,'branch_summary':branch_summary,
          'category_summary':category_summary,'rank_summary':[{'rank':x['category'],'total':x['total']} for x in category_summary],
          'shift_summary':shift_summary,'checkin_hours':checkin_hours,
@@ -820,15 +852,8 @@ async def restrict_view_only_api(request:Request,call_next):
             except Exception:user=None
         elif not CLOUD_ENABLED:
             user=session_user(request)
-        if user and user.get('role')=='view_only':
-            allowed={
-                ('GET','/api/auth/status'),('POST','/api/auth/logout'),('POST','/api/auth/refresh'),
-                ('GET','/api/dashboard'),('GET','/api/view-only/dashboard'),('GET','/api/pts/dashboard'),
-                ('GET','/api/attendance'),('GET','/api/attendance/history'),
-                ('GET','/api/pts/leave-announcements')
-            }
-            if (request.method,request.url.path) not in allowed:
-                return JSONResponse({'detail':'View Only account is restricted to previous-day attendance, summary counts and published leave announcements.'},status_code=403)
+        if user and user.get('role')=='view_only' and not view_only_request_allowed(request.method,request.url.path):
+            return JSONResponse({'detail':'View Only access is read-only. Attendance, staff, trainee, leave, discrepancy and report data can be viewed or exported; changes are disabled.'},status_code=403)
     return await call_next(request)
 
 @app.middleware('http')
@@ -1179,7 +1204,7 @@ async def cloud_sync_now(request:Request):
 
 @app.get('/api/attendance/provenance')
 def attendance_provenance(request:Request,employee_id:int,work_date:str):
- require_roles(request,'supervisor','super_admin')
+ require_roles(request,'view_only','supervisor','super_admin')
  try:work_date=date.fromisoformat(work_date).isoformat()
  except ValueError:raise HTTPException(400,'Invalid date')
  with connection() as db:
@@ -1198,16 +1223,15 @@ def attendance_provenance(request:Request,employee_id:int,work_date:str):
 @app.get('/api/health')
 def health():
  with connection() as db:
-  return {'ok':True,'database':'connected','employees':db.execute('SELECT COUNT(*) FROM employees').fetchone()[0],'time':stamp(),'mode':'supabase' if CLOUD_ENABLED else 'local'}
+  return {'ok':True,'database':'connected','employees':db.execute('SELECT COUNT(*) FROM employees').fetchone()[0],
+          'time':stamp(),'mode':'supabase' if CLOUD_ENABLED else 'local',
+          'view_only_policy_version':'2026-12-02-readonly-full-v1'}
 
 @app.get('/api/dashboard')
 def dashboard(request:Request,date:Optional[str]=None,shift:str=''):
  user=require_roles(request,'view_only','supervisor','super_admin')
  if user.get('role')=='view_only':
-  payload=_view_only_dashboard_payload()
-  if date and date!=payload['date']:
-   raise HTTPException(403,'View Only users can access previous-day attendance only.')
-  return {'date':payload['date'],'shift':'Previous Day','view_only':True,'metrics':payload['metrics']}
+  return {**_view_only_dashboard_payload(date,shift),'view_only':True}
  with connection() as db:
   d=requested_date(db,date)
   staff_state=_staff_attendance_overrides(db,d,shift)
@@ -1239,9 +1263,9 @@ def dashboard(request:Request,date:Optional[str]=None,shift:str=''):
     'watch_folder':bool(os.environ.get('APP_WATCH_FOLDER'))}
 
 @app.get('/api/view-only/dashboard')
-def view_only_dashboard(request:Request):
+def view_only_dashboard(request:Request,date:Optional[str]=None,shift:str=''):
  require_roles(request,'view_only')
- return _view_only_dashboard_payload()
+ return _view_only_dashboard_payload(date,shift)
 
 # ── PTC LAHORE / MANAWAN TRAINING MANAGEMENT ───────────────────────────────
 PTS_TABLES = {'leave':'pts_leave_records','osd':'pts_osd_records','osd_permanent':'pts_osd_records','duty_rest':'pts_duty_rest_records'}
@@ -1387,10 +1411,10 @@ def sync_pts_trainees_from_mdb(mdb_path):
 def pts_dashboard(request:Request, date:Optional[str]=None, shift:str='Morning'):
     user=require_roles(request,'view_only','supervisor','super_admin')
     day=str(date or (yesterday_iso() if user.get('role')=='view_only' else today_iso()))
-    if user.get('role')=='view_only' and day!=yesterday_iso():
-        raise HTTPException(403,'View Only users can access previous-day trainee attendance only.')
     if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',day):
         raise HTTPException(400,'Date must use YYYY-MM-DD format.')
+    if user.get('role')=='view_only' and day>today_iso():
+        raise HTTPException(403,'View Only accounts cannot view future trainee attendance dates.')
     if shift not in ('Morning','Evening'):
         raise HTTPException(400,'Shift must be Morning or Evening.')
     trainees=_pts_rows('pts_trainees')
@@ -1513,7 +1537,7 @@ def remove_pts_demo_course(request:Request):
 
 @app.get('/api/pts/trainees')
 def list_pts_trainees(request:Request, search:str='', course:str='', status:str=''):
-    require_roles(request,'supervisor','super_admin')
+    require_roles(request,'view_only','supervisor','super_admin')
     items=_pts_rows('pts_trainees')
     if search:
         q=search.strip().lower()
@@ -1573,9 +1597,10 @@ async def update_pts_trainee(trainee_id:int,request:Request):
 
 @app.get('/api/pts/attendance')
 def list_pts_attendance(request:Request,date:str='',shift:str='Morning'):
-    require_roles(request,'supervisor','super_admin')
-    day=str(date or today_iso())
+    user=require_roles(request,'view_only','supervisor','super_admin')
+    day=str(date or (yesterday_iso() if user.get('role')=='view_only' else today_iso()))
     if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',day): raise HTTPException(400,'Attendance date must use YYYY-MM-DD.')
+    if user.get('role')=='view_only' and day>today_iso(): raise HTTPException(403,'View Only accounts cannot view future trainee attendance dates.')
     if shift not in ('Morning','Evening'): raise HTTPException(400,'Shift must be Morning or Evening.')
     trainees=[t for t in _pts_rows('pts_trainees') if str(t.get('status') or 'active').lower()=='active']
     attendance=[r for r in _pts_rows('pts_trainee_attendance') if str(r.get('attendance_date') or '')[:10]==day and str(r.get('shift') or 'Morning').lower()==shift.lower()]
@@ -1905,7 +1930,7 @@ async def update_pts_record(record_type:str,record_id:int,request:Request):
 
 @app.get('/api/pts/records')
 def list_pts_records(request:Request, record_type:str='leave', person_type:str='trainee'):
-    require_roles(request,'supervisor','super_admin')
+    require_roles(request,'view_only','supervisor','super_admin')
     if record_type not in PTS_TABLES: raise HTTPException(400,'Invalid record type.')
     if person_type not in ('trainee','staff'): raise HTTPException(400,'Invalid person type.')
     items=[r for r in _pts_rows(PTS_TABLES[record_type]) if (record_type=='duty_rest' or r.get('person_type')==person_type)]
@@ -2037,15 +2062,16 @@ def delete_pts_holiday(holiday_id:int,request:Request):
     return {'success':True}
 
 @app.get('/api/pts/attendance/history')
-def pts_attendance_history(request:Request, from_date:str='', to_date:str='', shift:str=''):
-    require_roles(request,'supervisor','super_admin')
-    if not from_date and not to_date: from_date=to_date=today_iso()
+def pts_attendance_history(request:Request, from_date:str='', to_date:str='', shift:str='',search:str='',course:str='',platoon:str=''):
+    user=require_roles(request,'view_only','supervisor','super_admin')
+    if not from_date and not to_date: from_date=to_date=(yesterday_iso() if user.get('role')=='view_only' else today_iso())
     elif from_date and not to_date: to_date=from_date
     elif to_date and not from_date: from_date=to_date
     try:
         start=date.fromisoformat(from_date);end=date.fromisoformat(to_date)
     except ValueError: raise HTTPException(400,'Dates must use YYYY-MM-DD.')
     if start>end or (end-start).days>366: raise HTTPException(400,'Select a valid date range of 366 days or less.')
+    if user.get('role')=='view_only' and end.isoformat()>today_iso(): raise HTTPException(403,'View Only accounts cannot view future trainee attendance dates.')
     trainees=_pts_rows('pts_trainees'); attendance=_pts_rows('pts_trainee_attendance')
     by_id={str(t.get('id')):t for t in trainees}
     items=[]
@@ -2055,6 +2081,10 @@ def pts_attendance_history(request:Request, from_date:str='', to_date:str='', sh
         if shift and str(row.get('shift') or 'Morning').casefold()!=shift.casefold(): continue
         trainee=by_id.get(str(row.get('trainee_id')))
         if not trainee: continue
+        query=search.strip().casefold()
+        if query and query not in str(trainee.get('employee_no') or '').casefold() and query not in str(trainee.get('name') or '').casefold():continue
+        if course and str(trainee.get('course_name') or '')!=course:continue
+        if platoon and str(trainee.get('platoon') or '')!=platoon:continue
         items.append({'trainee_id':row.get('trainee_id'),'employee_no':trainee.get('employee_no'),'name':trainee.get('name'),
           'course_name':row.get('course_name') or trainee.get('course_name'),'platoon':trainee.get('platoon'),
           'attendance_date':day,'shift':row.get('shift') or 'Morning','status':row.get('status'),
@@ -2066,11 +2096,9 @@ def pts_attendance_history(request:Request, from_date:str='', to_date:str='', sh
 def attendance(request:Request,date:Optional[str]=None,status:str='',department:str='',search:str='',shift:str='',page:int=1,per_page:int=30):
  user=require_roles(request,'view_only','supervisor','super_admin')
  with connection() as db:
-  if user.get('role')=='view_only':
-   d=yesterday_iso()
-   if date and date!=d: raise HTTPException(403,'View Only users can access previous-day attendance only.')
-  else:d=requested_date(db,date)
-  if user.get('role')=='view_only':status=department=search=shift=''
+  selected_date=(date or yesterday_iso()) if user.get('role')=='view_only' else date
+  d=requested_date(db,selected_date)
+  if user.get('role')=='view_only' and d>today_iso():raise HTTPException(403,'View Only accounts cannot view future attendance dates.')
   page,per_page=safe_pagination(page,per_page)
   frm,args=daily_query(d,status,department,search,shift)
   n=db.execute('SELECT COUNT(*) '+frm,args).fetchone()[0]
@@ -2090,11 +2118,9 @@ def attendance_history(request: Request):
  user=require_roles(request,'view_only','supervisor','super_admin')
  params=request.query_params
  if user.get('role')=='view_only':
-  day=yesterday_iso()
-  requested_from=params.get('from') or day;requested_to=params.get('to') or requested_from
-  if requested_from!=day or requested_to!=day:
-   raise HTTPException(403,'View Only users can access previous-day attendance only.')
-  from_text=to_text=day
+  default_day=yesterday_iso()
+  from_text=params.get('from') or default_day
+  to_text=params.get('to') or from_text
  else:
   # Default to the latest available stored attendance date.
   from_text=params.get('from') or ''
@@ -2114,12 +2140,14 @@ def attendance_history(request: Request):
   raise HTTPException(400,'Dates must be YYYY-MM-DD')
  if from_day>to_day:
   raise HTTPException(400,'From date must be before or equal to To date')
+ if user.get('role')=='view_only' and to_day.isoformat()>today_iso():
+  raise HTTPException(403,'View Only accounts cannot view future attendance dates.')
  if (to_day-from_day).days>366:
   raise HTTPException(400,'Please select a date range of 366 days or less')
  where=['d.work_date BETWEEN ? AND ?'];args=[from_day.isoformat(),to_day.isoformat()]
- department='' if user.get('role')=='view_only' else params.get('department','').strip()
- status='' if user.get('role')=='view_only' else params.get('status','').strip().lower()
- search='' if user.get('role')=='view_only' else params.get('search','').strip()
+ department=params.get('department','').strip()
+ status=params.get('status','').strip().lower()
+ search=params.get('search','').strip()
  if department and department!='all':where.append('e.department=?');args.append(department)
  if status and status!='all':where.append('d.status=?');args.append(status)
  if search:where.append('(e.name LIKE ? OR e.badge_number LIKE ? OR e.device_user_id LIKE ?)');args.extend([f'%{search}%']*3)
@@ -2129,8 +2157,11 @@ def attendance_history(request: Request):
    FROM daily d JOIN employees e ON e.id=d.employee_id WHERE """ + ' AND '.join(where) + ' ORDER BY d.work_date DESC,e.name'
   items=rows_as_dict(db.execute(sql,args).fetchall())
   if user.get('role')=='view_only':
-   state=_staff_attendance_overrides(db,from_day.isoformat(),'')
+   state_by_day={}
    for row in items:
+    work_day=str(row.get('work_date') or from_day.isoformat())
+    if work_day not in state_by_day:state_by_day[work_day]=_staff_attendance_overrides(db,work_day,'')
+    state=state_by_day[work_day]
     ident=int(row['employee_id'])
     if ident in state['osd_ids']:row['status']='present';row['source']='approved_osd'
     elif ident in state['leave_ids']:row['status']='on_leave';row['source']='approved_leave'
@@ -2290,7 +2321,7 @@ def apply_auto_biometric_exceptions(work_date=None, employee_id=None):
 @app.get('/api/discrepancies')
 @redis_cached_endpoint('discrepancies')
 def list_discrepancies(request: Request, from_date:str='', to_date:str='', state:str='open', issue:str='', search:str='',page:int=1,per_page:int=50):
-    require_roles(request,'supervisor','super_admin')
+    require_roles(request,'view_only','supervisor','super_admin')
     with connection() as db:
         # Default to the newest imported report, not server's calendar date.
         most_recent=db.execute('SELECT MAX(work_date) FROM daily').fetchone()[0] or today_iso()
@@ -2494,7 +2525,7 @@ async def update_employee_profile(employee_id:int,request:Request):
 @app.get('/api/employees')
 @redis_cached_endpoint('employees')
 def employees(request:Request,search:str='',department:str='',page:int=1,per_page:int=30):
- require_roles(request,'supervisor','super_admin')
+ require_roles(request,'view_only','supervisor','super_admin')
  with connection() as db:
   page,per_page=safe_pagination(page,per_page)
   wh=['active=1'];args=[]
@@ -2508,7 +2539,7 @@ def employees(request:Request,search:str='',department:str='',page:int=1,per_pag
 @app.get('/api/employee/{employee_id}')
 @redis_cached_endpoint('employee-detail')
 def employee_detail(employee_id:int,request:Request):
- require_roles(request,'supervisor','super_admin')
+ require_roles(request,'view_only','supervisor','super_admin')
  with connection() as db:
   e=db.execute('SELECT * FROM employees WHERE id=?',(employee_id,)).fetchone()
   if not e:raise HTTPException(404,'Employee not found')
@@ -2518,7 +2549,7 @@ def employee_detail(employee_id:int,request:Request):
 
 @app.get('/api/imports')
 def imports(request:Request):
- require_roles(request,'supervisor','super_admin')
+ require_roles(request,'view_only','supervisor','super_admin')
  with connection() as db:return {'items':rows_as_dict(db.execute('SELECT * FROM imports ORDER BY id DESC LIMIT 20').fetchall())}
 
 @app.post('/api/import-excel')
@@ -2544,9 +2575,11 @@ async def upload(request:Request, filename:str='upload.xls'):
 
 @app.get('/api/export')
 def export(request:Request,date:Optional[str]=None,status:str='',department:str='',search:str=''):
- require_roles(request,'supervisor','super_admin')
+ user=require_roles(request,'view_only','supervisor','super_admin')
  with connection() as db:
-  d=requested_date(db,date);frm,args=daily_query(d,status,department,search)
+  d=requested_date(db,date)
+  if user.get('role')=='view_only' and d>today_iso():raise HTTPException(403,'View Only accounts cannot export future attendance dates.')
+  frm,args=daily_query(d,status,department,search)
   rows=db.execute('''SELECT e.badge_number,e.name,e.department,d.work_date,d.status,d.clock_in,d.clock_out,
    d.late_minutes,d.work_minutes,d.source '''+frm+' ORDER BY e.name',args).fetchall()
   data=[list(row) for row in rows]
@@ -2558,7 +2591,7 @@ def export(request:Request,date:Optional[str]=None,status:str='',department:str=
 
 @app.post('/api/reports/excel')
 async def export_report_excel(request:Request):
-    require_roles(request,'supervisor','super_admin')
+    user=require_roles(request,'view_only','supervisor','super_admin')
     body=await request.json()
     from_text=str(body.get('from') or (local_now().date()-timedelta(days=6)).isoformat())
     to_text=str(body.get('to') or from_text)
@@ -2566,6 +2599,7 @@ async def export_report_excel(request:Request):
         from_day=date.fromisoformat(from_text);to_day=date.fromisoformat(to_text)
     except ValueError:raise HTTPException(400,'Dates must be YYYY-MM-DD')
     if from_day>to_day:raise HTTPException(400,'From date must be before or equal to To date')
+    if user.get('role')=='view_only' and to_day.isoformat()>today_iso():raise HTTPException(403,'View Only accounts cannot generate future attendance reports.')
     if (to_day-from_day).days>366:raise HTTPException(400,'Please select a date range of 366 days or less')
     posted_rows=body.get('rows')
     if posted_rows is not None:
