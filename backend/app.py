@@ -312,7 +312,7 @@ def session_user(request):
   return dict(data)
 
 def auth_guard(request:Request,credentials: Optional[HTTPBasicCredentials]=Depends(AUTH)):
- if request.url.path in ('/','/api/auth/login','/api/auth/status','/api/auth/refresh') or request.url.path.startswith(('/static/','/assets/','/src/')):
+ if request.url.path in ('/','/api/auth/login','/api/auth/status','/api/auth/refresh','/api/biometric/adms-push') or request.url.path.startswith(('/static/','/assets/','/src/')):
   return
  password='' if CLOUD_ENABLED else os.environ.get('DASHBOARD_PASSWORD','')
  if password:
@@ -894,7 +894,7 @@ async def refresh_redis_after_write(request:Request, call_next):
     relevant = path.startswith((
         '/api/attendance', '/api/discrepancies', '/api/employees',
         '/api/devices', '/api/database', '/api/import-excel',
-        '/api/settings', '/api/cloud'
+        '/api/settings', '/api/cloud', '/api/biometric'
     ))
     if (redis_cache.enabled and request.method in ('POST','PUT','PATCH','DELETE')
             and response.status_code < 400 and relevant):
@@ -3317,6 +3317,81 @@ def database_status(request:Request):
         ident=active_device_id(db)
         return {'database':device_status(db,ident),'path':setting(db,'access_path'),
             'poll_interval_seconds':int(setting(db,'access_interval','90')),'devices':all_devices(db)}
+
+@app.post('/api/biometric/adms-push')
+async def adms_push(request:Request):
+ """ZKTeco ADMS real-time push: local server forwards punches here."""
+ secret=os.environ.get('ADMS_PUSH_SECRET','').strip()
+ if secret:
+  provided=request.headers.get('x-adms-secret','')
+  if not hmac.compare_digest(secret.encode(),provided.encode()):
+   raise HTTPException(401,'Invalid ADMS push secret')
+ body=await request.json()
+ sn=str(body.get('sn') or 'adms')
+ punches=body.get('punches') or []
+ employees_in=body.get('employees') or []
+ source_tag=f'adms:{sn}'
+ if not isinstance(punches,list) or not isinstance(employees_in,list):
+  raise HTTPException(400,'punches and employees must be arrays')
+ people=0;new_punches=0;updated_days=set()
+ with WRITE_LOCK:
+  with connection() as db:
+   office_start=setting(db,'office_start','09:00')
+   grace=int(setting(db,'grace_minutes','15'))
+   for emp in employees_in:
+    pin=str(emp.get('pin') or '').strip()
+    if not pin:continue
+    name=str(emp.get('name') or '').strip() or f'User {pin}'
+    dept=str(emp.get('department') or 'Unassigned').strip() or 'Unassigned'
+    existing=db.execute('SELECT id FROM employees WHERE device_user_id=?',(pin,)).fetchone()
+    if existing:
+     db.execute("UPDATE employees SET name=CASE WHEN name='' OR name LIKE 'User %' THEN ? ELSE name END,updated_at=CURRENT_TIMESTAMP WHERE id=?",(name,existing['id']))
+    else:
+     db.execute('INSERT OR IGNORE INTO employees(device_user_id,source_userid,badge_number,name,department) VALUES(?,?,?,?,?)',(pin,pin,pin,name,dept))
+    people+=1
+   for p in punches:
+    pin=str(p.get('pin') or '').strip()
+    punch_time=str(p.get('punch_time') or '').strip()
+    if not pin or not punch_time:continue
+    status_num=p.get('status',0)
+    kind={0:'IN',1:'OUT'}.get(status_num,'CHECK')
+    emp=db.execute('SELECT id FROM employees WHERE device_user_id=?',(pin,)).fetchone()
+    if not emp:
+     db.execute('INSERT OR IGNORE INTO employees(device_user_id,source_userid,badge_number,name,department) VALUES(?,?,?,?,?)',(pin,pin,pin,f'User {pin}','Unassigned'))
+     emp=db.execute('SELECT id FROM employees WHERE device_user_id=?',(pin,)).fetchone()
+    eid=emp['id'] if emp else None
+    try:
+     r=db.execute('INSERT OR IGNORE INTO punches(employee_id,device_user_id,happened_at,kind,source,raw_status) VALUES(?,?,?,?,?,?)',(eid,pin,punch_time,kind,source_tag,str(status_num)))
+     if r.rowcount:
+      new_punches+=1
+      if eid:updated_days.add((eid,punch_time[:10]))
+    except Exception:pass
+   for eid,day in updated_days:
+    prior=db.execute('SELECT source FROM daily WHERE employee_id=? AND work_date=?',(eid,day)).fetchone()
+    if prior and prior[0]=='local_edit':continue
+    records=db.execute("SELECT happened_at,kind FROM punches WHERE employee_id=? AND source LIKE 'adms:%' AND substr(happened_at,1,10)=? ORDER BY happened_at",(eid,day)).fetchall()
+    if not records:continue
+    ins=[r[0] for r in records if r[1]=='IN']
+    outs=[r[0] for r in records if r[1]=='OUT']
+    first=ins[0] if ins else (records[0][0] if not outs else None)
+    last=outs[-1] if outs else None
+    start_dt=datetime.fromisoformat(first) if first else None
+    end_dt=datetime.fromisoformat(last) if last else None
+    work=int((end_dt-start_dt).total_seconds()//60) if start_dt and end_dt and end_dt>start_dt else None
+    try:
+     due_start=datetime.strptime(office_start,'%H:%M').time()
+     due=datetime.combine(date.fromisoformat(day),due_start)+timedelta(minutes=grace)
+     late=int((start_dt-due).total_seconds()//60) if start_dt and start_dt>due else 0
+    except Exception:late=0
+    status_str='late' if late>0 else 'present'
+    db.execute('''INSERT INTO daily(employee_id,work_date,status,clock_in,clock_out,late_minutes,work_minutes,shift,source)
+     VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(employee_id,work_date) DO UPDATE SET
+     status=excluded.status,clock_in=excluded.clock_in,clock_out=excluded.clock_out,
+     late_minutes=excluded.late_minutes,work_minutes=excluded.work_minutes,
+     source=excluded.source,updated_at=CURRENT_TIMESTAMP''',
+     (eid,day,status_str,first[11:16] if first else None,last[11:16] if last else None,late,work,office_start,source_tag))
+   db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('last_adms_push',?)",(stamp(),))
+ return {'success':True,'sn':sn,'employees_seen':people,'new_punches':new_punches,'updated_days':len(updated_days)}
 
 if __name__=='__main__':
  import uvicorn
