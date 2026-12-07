@@ -170,6 +170,10 @@ let userSelectedDate = false;
 let currentReportRows = [];
 let currentReportSourceRows = [];
 let currentReportExportMode = 'attendance';
+let currentUser = null;
+let currentEditRecord = null;
+let expandedRecordKey = '';
+let userCache = [];
 
 async function apiJSON(path, options={}) {
   const doFetch=()=>fetch(`${API}${path}`, {cache:'no-store', ...options, headers:{'Content-Type':'application/json', ...(options.headers||{})}});
@@ -1864,11 +1868,6 @@ function initTheme(){
   const btn=document.getElementById('themeToggle');if(btn){btn.textContent=on?'☀️':'🌙';btn.title=on?'Switch to light mode':'Switch to dark mode';}
 }
 // ── REQUESTED MULTI-DEVICE, USER ROLES, RECORD EDITOR & EXCEL TEMPLATE ────────
-let currentUser = null;
-let currentEditRecord = null;
-let expandedRecordKey = '';
-let userCache = [];
-
 function roleAllowed(permission) {
   const role=currentUser?.role||'';
   if(permission==='super_admin')return role==='super_admin';
