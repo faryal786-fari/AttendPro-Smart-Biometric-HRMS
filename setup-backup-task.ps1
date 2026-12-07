@@ -17,8 +17,7 @@ Write-Host "Backup task registered — runs daily at 2:00 AM"
 Write-Host "  Backups: C:\AttendPro\data\backups\"
 
 # --- 2. PM2 Auto-Start on Windows Login ---
-$pm2Action   = New-ScheduledTaskAction -Execute "cmd.exe" `
-               -Argument '/c "pm2 resurrect & pm2 start C:\AttendPro\ecosystem.config.js & pm2 save"'
+$pm2Action   = New-ScheduledTaskAction -Execute "C:\AttendPro\pm2-startup.bat"
 $pm2Trigger  = New-ScheduledTaskTrigger -AtLogOn
 $pm2Settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 2)
 Register-ScheduledTask -TaskName "AttendPro PM2 AutoStart" -Action $pm2Action -Trigger $pm2Trigger `

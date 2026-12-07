@@ -386,6 +386,9 @@ def requested_date(db,work_date):
   try:return date.fromisoformat(work_date).isoformat()
   except ValueError:raise HTTPException(400,'Date must be YYYY-MM-DD')
  if setting(db,'access_auto')=='true' and setting(db,'access_last_sync','')[:10]==today_iso():return today_iso()
+ # Prefer last date that has actual processed records (not all "not checked in")
+ row=db.execute("SELECT work_date FROM daily WHERE status IN ('Present','Absent','Late','On Leave','Duty Rest','OSD','Shift Duty') ORDER BY work_date DESC LIMIT 1").fetchone()
+ if row and row[0]:return row[0]
  row=db.execute('SELECT MAX(work_date) FROM daily').fetchone()
  return row[0] if row and row[0] else today_iso()
 

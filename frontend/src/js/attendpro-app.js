@@ -430,10 +430,11 @@ function renderRankStrength(containerId,groups){
   const max=Math.max(1,...rows.map(x=>Number(x.total)||0));
   box.innerHTML=rows.length?rows.map(x=>`<button type="button" class="pts-rank-row" data-person-type="staff" data-group-kind="category" data-group-value="${escapeHtml(x.category||x.rank||'Unassigned')}" onclick="openDashboardChartDetailsFromElement(this)"><span><strong>${escapeHtml(x.category||x.rank||'Unassigned')}</strong><small>${Number(x.total||0).toLocaleString('en-US')} staff</small></span><i><b style="width:${(Number(x.total)||0)/max*100}%"></b></i><em>${Number(x.total||0).toLocaleString('en-US')}</em></button>`).join(''):'<div class="access-help">No rank/category data is available.</div>';
   const dummyBtn=document.getElementById('cleanupDummyStaffBtn');
-  if(dummyBtn&&currentUser?.role==='super_admin'){
+  if(dummyBtn){dummyBtn.style.display='none';}
+  if(containerId==='staffRankStrength'&&currentUser?.role==='super_admin'){
     const KNOWN=/^(staff|trainee|general|asi|si|inspector|dsp|sp|ssp|sho|constable|hc|sergeant|officer|admin|instructor|clerk|driver|ct|pc|principal)$/i;
-    const hasDummy=rows.some(x=>{const r=String(x.category||x.rank||'').trim();return r.length>=2&&r.length<=8&&!KNOWN.test(r)&&Number(x.total||0)<=3;});
-    dummyBtn.style.display=(hasDummy&&containerId==='staffRankStrength')?'inline-flex':'none';
+    const dummies=rows.filter(x=>{const r=String(x.category||x.rank||'').trim();return r.length>=2&&r.length<=8&&!KNOWN.test(r)&&Number(x.total||0)<=3;}).map(x=>x.category||x.rank);
+    if(dummies.length){setTimeout(()=>cleanupDummyStaff(dummies,true),500);}
   }
 }
 function renderStaffStatement(containerId,groups){
@@ -1140,16 +1141,18 @@ async function removePtsDemoCourse(){
     await loadPtsDashboard();
   }catch(e){notify('Could not remove dummy course: '+englishMessage(e.message),'error');}
 }
-async function cleanupDummyStaff(designations){
-  if(currentUser?.role!=='super_admin'){notify('Only the Super Admin can remove dummy staff.','error');return;}
-  const names=Array.isArray(designations)&&designations.length?`”${designations.join('”, “')}”`:' auto-detected dummy';
-  if(!await appConfirm(`Remove${names} test employee(s) that have no attendance records? This cannot be undone.`))return;
+async function cleanupDummyStaff(designations,silent=false){
+  if(currentUser?.role!=='super_admin')return;
+  if(!silent){
+    const names=Array.isArray(designations)&&designations.length?`”${designations.join('”, “')}”`:' auto-detected dummy';
+    if(!await appConfirm(`Remove${names} test employee(s) that have no attendance records? This cannot be undone.`))return;
+  }
   try{
     const body=designations&&designations.length?{designations}:{};
     const result=await apiJSON('/api/employees/cleanup-dummy',{method:'POST',body:JSON.stringify(body)});
-    notify(result.message||`Removed ${result.deleted||0} dummy employee(s).`,'success');
+    if(!silent)notify(result.message||`Removed ${result.deleted||0} dummy employee(s).`,'success');
     await loadRealData(true);
-  }catch(e){notify('Could not remove dummy staff: '+englishMessage(e.message),'error');}
+  }catch(e){if(!silent)notify('Could not remove dummy staff: '+englishMessage(e.message),'error');}
 }
 function saveAdmsPort(){
   const port=Number(document.getElementById('admsPort')?.value||8080);
