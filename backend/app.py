@@ -315,7 +315,7 @@ def session_user(request):
   return dict(data)
 
 def auth_guard(request:Request,credentials: Optional[HTTPBasicCredentials]=Depends(AUTH)):
- if request.url.path in ('/','/api/auth/login','/api/auth/status','/api/auth/refresh','/api/biometric/adms-push') or request.url.path.startswith(('/static/','/assets/','/src/')):
+ if request.url.path in ('/','/api/auth/login','/api/auth/status','/api/auth/refresh','/api/biometric/adms-push','/api/health') or request.url.path.startswith(('/static/','/assets/','/src/')):
   return
  password='' if CLOUD_ENABLED else os.environ.get('DASHBOARD_PASSWORD','')
  if password:
