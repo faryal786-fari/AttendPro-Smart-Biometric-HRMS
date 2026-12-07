@@ -282,6 +282,23 @@ def init_db():
   elif not setting(db,'active_device_id'):
    first=db.execute('SELECT id FROM devices ORDER BY id LIMIT 1').fetchone()
    if first:db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('active_device_id',?)",(str(first['id']),))
+  # Seed all 8 known biometric devices — skips any IP already in table
+  _seed=[
+   ('Cavity 8',           'ZKTeco K50/ID',   'CQU2230560929',  '192.168.10.36',  '4370','Cavity 8'),
+   ('Trainees - Ladies 1','ZKTeco uFace 800','RKQ4253600183',  '192.168.10.8',   '4370','Trainees Block'),
+   ('HRMS Office',        'ZKTeco K50/ID',   'CQU2230560388',  '192.168.10.23',  '4370','HRMS Office'),
+   ('Outside Office',     'ZKTeco K50',      'ANM4243900281',  '192.168.10.201', '4370','Outside Office'),
+   ('Ladies 2',           'ZKTeco uFace 800','Not configured',  '192.168.10.100', '4370','Ladies Block'),
+   ('Male Trainee 1',     'ZKTeco uFace 800','RKQ42622-00024', '192.168.10.102', '4370','Male Trainee Block'),
+   ('Male Trainee 2',     'ZKTeco uFace 800','RKQ42622-00144', '192.168.10.103', '4370','Male Trainee Block'),
+   ('Trainee 3',          'ZKTeco uFace 800','Not configured',  '192.168.10.104', '4370','Male Trainee Block'),
+  ]
+  _existing_ips={r[0] for r in db.execute("SELECT device_ip FROM devices WHERE device_ip!=''").fetchall()}
+  for _dn,_dm,_ds,_dip,_dp,_dl in _seed:
+   if _dip not in _existing_ips:
+    db.execute('INSERT INTO devices(name,model,serial_number,mdb_path,auto_sync,sync_interval,status,device_ip,device_port,adms_port,location) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+     (_dn,_dm,_ds,'',0,90,'not_configured',_dip,_dp,'8080',_dl))
+    _existing_ips.add(_dip)
   if not db.execute('SELECT 1 FROM app_users LIMIT 1').fetchone():
    db.execute('INSERT INTO app_users(username,display_name,role,password_hash,active) VALUES(?,?,?,?,1)',
     ('admin','Admin Rehman','super_admin',hash_password('admin123')))
