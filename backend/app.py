@@ -1606,6 +1606,19 @@ async def update_pts_trainee(trainee_id:int,request:Request):
         if not cur.rowcount: raise HTTPException(404,'Trainee not found.')
         return {'success':True,'item':dict(db.execute('SELECT * FROM pts_trainees WHERE id=?',(trainee_id,)).fetchone())}
 
+@app.delete('/api/pts/trainees/{trainee_id}')
+async def delete_pts_trainee(trainee_id:int,request:Request):
+    require_roles(request,'super_admin')
+    if CLOUD_ENABLED:
+        rows=cloud_or_503(lambda:cloud.rows('pts_trainees',{'id':'eq.'+str(trainee_id)}))
+        if not rows: raise HTTPException(404,'Trainee not found.')
+        cloud_or_503(lambda:cloud.delete('pts_trainees',{'id':'eq.'+str(trainee_id)}))
+        return {'success':True,'deleted_id':trainee_id}
+    with connection() as db:
+        cur=db.execute('DELETE FROM pts_trainees WHERE id=?',(trainee_id,))
+        if not cur.rowcount: raise HTTPException(404,'Trainee not found.')
+        return {'success':True,'deleted_id':trainee_id}
+
 @app.get('/api/pts/attendance')
 def list_pts_attendance(request:Request,date:str='',shift:str='Morning'):
     user=require_roles(request,'view_only','supervisor','super_admin')

@@ -87,6 +87,9 @@ class CloudService:
     def patch(self,table,params,values):
         return self.rest('PATCH',table,params=params,payload=values,headers={'Prefer':'return=representation'}) or []
 
+    def delete(self,table,params):
+        return self.rest('DELETE',table,params=params) or []
+
     def rpc(self,name,values):
         return self._call('POST','/rest/v1/rpc/'+quote(name,safe=''),payload=values)
 
