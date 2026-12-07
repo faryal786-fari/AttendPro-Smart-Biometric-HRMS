@@ -425,6 +425,12 @@ function renderRankStrength(containerId,groups){
   const rows=(groups||[]).slice().sort((a,b)=>(Number(b.total)||0)-(Number(a.total)||0));
   const max=Math.max(1,...rows.map(x=>Number(x.total)||0));
   box.innerHTML=rows.length?rows.map(x=>`<button type="button" class="pts-rank-row" data-person-type="staff" data-group-kind="category" data-group-value="${escapeHtml(x.category||x.rank||'Unassigned')}" onclick="openDashboardChartDetailsFromElement(this)"><span><strong>${escapeHtml(x.category||x.rank||'Unassigned')}</strong><small>${Number(x.total||0).toLocaleString('en-US')} staff</small></span><i><b style="width:${(Number(x.total)||0)/max*100}%"></b></i><em>${Number(x.total||0).toLocaleString('en-US')}</em></button>`).join(''):'<div class="access-help">No rank/category data is available.</div>';
+  const dummyBtn=document.getElementById('cleanupDummyStaffBtn');
+  if(dummyBtn&&currentUser?.role==='super_admin'){
+    const KNOWN=/^(staff|trainee|general|asi|si|inspector|dsp|sp|ssp|sho|constable|hc|sergeant|officer|admin|instructor|clerk|driver|ct|pc|principal)$/i;
+    const hasDummy=rows.some(x=>{const r=String(x.category||x.rank||'').trim();return r.length>=2&&r.length<=8&&!KNOWN.test(r)&&Number(x.total||0)<=3;});
+    dummyBtn.style.display=(hasDummy&&containerId==='staffRankStrength')?'inline-flex':'none';
+  }
 }
 function renderStaffStatement(containerId,groups){
   const body=document.getElementById(containerId);if(!body)return;
@@ -1130,6 +1136,33 @@ async function removePtsDemoCourse(){
     await loadPtsDashboard();
   }catch(e){notify('Could not remove dummy course: '+englishMessage(e.message),'error');}
 }
+async function cleanupDummyStaff(designations){
+  if(currentUser?.role!=='super_admin'){notify('Only the Super Admin can remove dummy staff.','error');return;}
+  const names=Array.isArray(designations)&&designations.length?`”${designations.join('”, “')}”`:' auto-detected dummy';
+  if(!await appConfirm(`Remove${names} test employee(s) that have no attendance records? This cannot be undone.`))return;
+  try{
+    const body=designations&&designations.length?{designations}:{};
+    const result=await apiJSON('/api/employees/cleanup-dummy',{method:'POST',body:JSON.stringify(body)});
+    notify(result.message||`Removed ${result.deleted||0} dummy employee(s).`,'success');
+    await loadRealData(true);
+  }catch(e){notify('Could not remove dummy staff: '+englishMessage(e.message),'error');}
+}
+function saveAdmsPort(){
+  const port=Number(document.getElementById('admsPort')?.value||8080);
+  if(!port||port<1||port>65535){notify('Enter a valid port number (1-65535).','error');return;}
+  ['admsPortDisplay','admsPortDisplay2'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=port;});
+  localStorage.setItem('attendpro_adms_port',port);
+  notify(`ADMS port saved as ${port}. Configure this port in ZKTeco device: Menu → Comm → Cloud Server → Port.`,'success');
+}
+function checkAdmsStatus(){
+  const btn=document.getElementById('admsStatusBtn');
+  if(btn){btn.textContent='Checking…';btn.disabled=true;}
+  apiJSON('/api/settings').then(s=>{
+    const last=s?.last_adms_push||s?.device?.last_adms_push;
+    if(btn){btn.textContent='Check Status';btn.disabled=false;}
+    notify(last?`ADMS last push received: ${last}`:'No ADMS push received yet. Ensure device is configured and ADMS server is running.','info');
+  }).catch(()=>{if(btn){btn.textContent='Check Status';btn.disabled=false;}notify('Could not check ADMS status.','error');});
+}
 async function loadViewOnlyTraineeLiveDate(){
   const selected=document.getElementById('ptsLiveDate')?.value||today();
   if(currentUser?.role==='view_only'){
@@ -1511,7 +1544,9 @@ function renderLive(){
       <td>${avEl(r)}</td><td style="font-family:monospace;font-size:12px">${r.id}</td>
       <td><strong>${r.name}</strong></td><td>${r.dept}</td><td style="font-size:12px">${r.shift}</td>
       <td>${r.schedIn}</td>
-      <td style="font-weight:600;color:${r.cin==='—'?'var(--text3)':r.status==='Late'?'var(--red)':r.arrivalFlag==='Early Arrival'?'var(--blue)':'var(--green)'}">${r.cin}</td>
+      <td style="font-weight:600;color:${r.cin==='—'?'var(--text3)':r.status==='Late'?'var(--red)':r.arrivalFlag==='Early Arrival'?'var(--blue)':'var(--green)'}">
+        ${r.cin}${r.cin!=='—'&&String(r.source||'').startsWith('adms:')?'<span title="Biometric device" style="font-size:9px;background:var(--blue);color:#fff;padding:1px 4px;border-radius:3px;margin-left:4px;vertical-align:middle">ADMS</span>':''}
+      </td>
       <td style="font-size:12px;color:${r.lateStr.startsWith('+')?'var(--red)':r.lateStr.startsWith('-')?'var(--blue)':'var(--green)'}">${r.lateStr}</td>
       <td>${r.schedOut}</td>
       <td style="color:${r.cout==='Pending'?'var(--amber)':r.cout==='—'?'var(--text3)':'var(--text)'}">${r.cout}</td>
@@ -2118,6 +2153,17 @@ async function loadAccessSettings(showError=false) {
     if(boxes[1]){boxes[1].querySelector('.metric-val').textContent=dev.last_sync?showTime(dev.last_sync):'—';boxes[1].querySelector('.metric-lbl').textContent='Last Sync';boxes[1].lastElementChild.textContent=dev.last_sync||'No successful sync yet';}
     if(boxes[2]){boxes[2].querySelector('.metric-val').textContent=dev.last_fetched??0;boxes[2].querySelector('.metric-lbl').textContent='Events Scanned';boxes[2].lastElementChild.textContent=`New punches saved: ${dev.last_inserted??0}`;}
     renderDeviceUI(currentSettings.devices||[],currentSettings.active_device_id);
+    // ADMS section update
+    const savedPort=localStorage.getItem('attendpro_adms_port')||'8080';
+    const admsPortEl=document.getElementById('admsPort');if(admsPortEl&&!admsPortEl.matches(':focus'))admsPortEl.value=savedPort;
+    ['admsPortDisplay','admsPortDisplay2'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=savedPort;});
+    const lastAdms=currentSettings.last_adms_push;
+    const admsStatusEl=document.getElementById('admsStatus');
+    if(admsStatusEl)admsStatusEl.textContent=lastAdms?`Last push: ${lastAdms.slice(0,16)}`:'Waiting for device…';
+    if(admsStatusEl)admsStatusEl.style.color=lastAdms?'var(--green)':'var(--amber)';
+    // Active device IP from last ADMS connection
+    const devIpEl=document.getElementById('admsDeviceIp');
+    if(devIpEl)devIpEl.value=currentSettings.device?.last_adms_ip||currentSettings.last_adms_ip||'Not connected yet';
     await loadSyncHistory();return currentSettings;
   } catch(e){if(showError)notify('Could not load settings: '+e.message);return null;}
 }

@@ -3355,9 +3355,9 @@ async def adms_push(request:Request):
     if not pin or not punch_time:continue
     status_num=p.get('status',0)
     kind={0:'IN',1:'OUT'}.get(status_num,'CHECK')
-    emp=db.execute('SELECT id FROM employees WHERE device_user_id=?',(pin,)).fetchone()
+    emp=db.execute('SELECT id FROM employees WHERE device_user_id=? OR badge_number=?',(pin,pin)).fetchone()
     if not emp:
-     db.execute('INSERT OR IGNORE INTO employees(device_user_id,source_userid,badge_number,name,department) VALUES(?,?,?,?,?)',(pin,pin,pin,f'User {pin}','Unassigned'))
+     db.execute('INSERT OR IGNORE INTO employees(device_user_id,source_userid,badge_number,name,department,active) VALUES(?,?,?,?,?,1)',(pin,pin,pin,f'User {pin}','Unassigned'))
      emp=db.execute('SELECT id FROM employees WHERE device_user_id=?',(pin,)).fetchone()
     eid=emp['id'] if emp else None
     try:
@@ -3392,6 +3392,35 @@ async def adms_push(request:Request):
      (eid,day,status_str,first[11:16] if first else None,last[11:16] if last else None,late,work,office_start,source_tag))
    db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('last_adms_push',?)",(stamp(),))
  return {'success':True,'sn':sn,'employees_seen':people,'new_punches':new_punches,'updated_days':len(updated_days)}
+
+@app.post('/api/employees/cleanup-dummy')
+async def cleanup_dummy_employees(request:Request):
+ """Deactivate manually-created dummy employees that have zero punches.
+ Accepts optional JSON: {"designations": ["sdsds","TW"]} to target specific designations.
+ Falls back to auto-detecting short nonsense designations."""
+ require_roles(request,'super_admin')
+ import re as _re
+ try: body=await request.json()
+ except Exception: body={}
+ explicit_designations=[str(d).strip() for d in (body.get('designations') or []) if str(d).strip()]
+ def is_dummy_auto(val):
+  v=str(val or '').strip()
+  if not v or v.lower() in ('staff','trainee','general','absent','active','admin','unassigned'):return False
+  return bool(_re.fullmatch(r'[a-zA-Z0-9]{2,8}',v))
+ with WRITE_LOCK:
+  with connection() as db:
+   rows=rows_as_dict(db.execute("SELECT id,name,designation,department FROM employees WHERE active=1 AND device_user_id LIKE 'manual-%'").fetchall())
+   deleted=[]
+   for r in rows:
+    desig=str(r.get('designation') or '').strip()
+    target=(desig in explicit_designations) if explicit_designations else is_dummy_auto(desig)
+    if not target:continue
+    punch_count=db.execute('SELECT COUNT(*) FROM punches WHERE employee_id=?',(r['id'],)).fetchone()[0]
+    if punch_count==0:
+     db.execute('UPDATE employees SET active=0 WHERE id=?',(r['id'],))
+     deleted.append({'id':r['id'],'name':r['name'],'designation':desig})
+ return {'success':True,'deleted':len(deleted),'employees':deleted,
+         'message':f"Removed {len(deleted)} dummy test employee(s) with no attendance data."}
 
 if __name__=='__main__':
  import uvicorn

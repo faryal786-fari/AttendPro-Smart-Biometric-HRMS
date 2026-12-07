@@ -579,7 +579,7 @@
 </div>
 <div class="pts-staff-analytics-grid">
   <section class="card pts-analytics-panel">
-    <div class="card-hdr"><span class="card-title">Rank-wise Strength</span><span class="access-help">Click a rank to view staff</span></div>
+    <div class="card-hdr"><span class="card-title">Rank-wise Strength</span><span class="access-help">Click a rank to view staff</span><button type="button" id="cleanupDummyStaffBtn" class="btn btn-outline btn-sm" data-permission="super_admin" style="display:none;color:var(--red);border-color:var(--red)" onclick="cleanupDummyStaff(['sdsds','TW'])">Remove dummy staff</button></div>
     <div id="staffRankStrength" class="pts-rank-strength"><div class="access-help">Loading rank strength…</div></div>
   </section>
   <section class="card pts-analytics-panel">
@@ -1135,7 +1135,8 @@
       <div class="form-group"><label class="form-label">Model</label><input class="form-input" id="newDeviceModel" value="ZKTeco uFace 800"></div>
       <div class="form-group"><label class="form-label">Serial Number</label><input class="form-input" id="newDeviceSerial" placeholder="Serial number"></div>
       <div class="form-group"><label class="form-label">Sync Interval (seconds)</label><input class="form-input" id="newDeviceInterval" type="number" min="30" value="90"></div>
-      <div class="form-group" style="grid-column:1/-1"><label class="form-label">Full path to this device's att2000.mdb</label><input class="form-input" id="newDevicePath" placeholder="/mnt/zkteco/device2/att2000.mdb"></div>
+      <div class="form-group"><label class="form-label">ADMS Local Server Port</label><input class="form-input" id="newDeviceAdmsPort" type="number" min="1" max="65535" value="8080" placeholder="8080"><div class="access-help" style="font-size:11px;margin-top:4px">Enter this port in ZKTeco device: Menu → Comm → Cloud Server → Port</div></div>
+      <div class="form-group" style="grid-column:1/-1"><label class="form-label">Full path to this device's att2000.mdb (optional — only if using MDB sync)</label><input class="form-input" id="newDevicePath" placeholder="/mnt/zkteco/device2/att2000.mdb"></div>
     </div>
     <div class="access-actions"><button class="btn btn-primary" onclick="createDevice()">Save Device</button><button class="btn btn-outline" onclick="toggleAddDeviceForm(false)">Cancel</button></div>
   </div>
@@ -1156,6 +1157,29 @@
     <button class="btn btn-outline" onclick="syncAccessDB()">🔄 Sync Now</button>
   </div>
   <div class="access-help">AttendPro reads the MDB database in read-only mode. Enter the path to the file actively updated by the ZKTeco software. A copied MDB only shows older data. Install <code>mdbtools</code> on Ubuntu to read Microsoft Access databases.</div>
+</div>
+<div class="card" id="admsConnectionCard" style="margin-bottom:20px" data-permission="super_admin">
+  <div class="card-hdr"><span class="card-title">ADMS Real-Time Push (ZKTeco Cloud Server)</span><span id="admsStatus" class="access-status" style="color:var(--green)">Active</span></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+    <div class="form-group">
+      <label class="form-label">ADMS Local Server Port</label>
+      <input class="form-input" id="admsPort" type="number" min="1" max="65535" value="8080">
+      <div class="access-help" style="font-size:11px;margin-top:4px">Enter this port on the ZKTeco device: Menu → Comm → Cloud Server → Port</div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Device IP (auto-detected)</label>
+      <input class="form-input" id="admsDeviceIp" placeholder="192.168.10.8" readonly style="background:var(--gray100);color:var(--text3)">
+      <div class="access-help" style="font-size:11px;margin-top:4px">Device connects from this IP. Set in ZKTeco: Menu → Comm → Ethernet</div>
+    </div>
+  </div>
+  <div class="access-help" style="margin-top:8px">
+    <strong>Device Configuration:</strong> On ZKTeco uFace 800 → Menu → Comm → Cloud Server → Set Server IP to this PC's LAN IP, Port to <strong id="admsPortDisplay">8080</strong>, HTTPS = OFF.<br>
+    <strong>Data flow:</strong> Device pushes attendance → Local ADMS server (port <span id="admsPortDisplay2">8080</span>) → Render backend → Live Attendance.
+  </div>
+  <div class="access-actions" style="margin-top:12px">
+    <button class="btn btn-primary" onclick="saveAdmsPort()">💾 Save ADMS Port</button>
+    <button class="btn btn-outline" id="admsStatusBtn" onclick="checkAdmsStatus()">🔄 Check Status</button>
+  </div>
 </div>
 <div class="metric-row">
   <div class="metric-box"><div class="metric-val" style="color:var(--text3)">—</div><div class="metric-lbl">Connection Method</div><div style="font-size:11px;margin-top:4px;color:var(--text3)">MDB file bridge (read-only)</div></div>
