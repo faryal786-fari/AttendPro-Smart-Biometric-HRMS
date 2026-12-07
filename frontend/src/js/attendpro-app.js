@@ -2064,12 +2064,13 @@ function initSidebarResizer(){
 }
 function deviceStatusText(d) {
   const status=String(d?.status||'not_configured');
-  if(status==='online')return 'Online';if(status==='tested')return 'Test successful';if(status==='not_configured')return 'Not configured';
-  if(status==='missing_file')return 'MDB file missing';if(status==='stale_source')return 'Source not recently updated';if(status==='error')return 'Connection error';
+  if(status==='online')return 'MDB Online';if(status==='tested')return 'MDB test OK';if(status==='not_configured')return d?.adms_sn?'ADMS Ready':'Not configured';
+  if(status==='adms_configured'||status==='adms_active')return 'ADMS Configured';
+  if(status==='missing_file')return 'MDB file missing';if(status==='stale_source')return 'MDB not updated';if(status==='error')return 'Connection error';
   return status.replaceAll('_',' ');
 }
 function deviceInfoText(d) {
-  return `Device: ${d?.name||'Unknown'}\nModel: ${d?.model||'—'}\nSerial: ${d?.serial_number||'—'}\nStatus: ${deviceStatusText(d)}\nMDB path: ${d?.path||'Not configured'}\nLast sync: ${d?.last_sync||'Never'}\nEvents scanned: ${d?.last_fetched??0}\nNew punches saved: ${d?.last_inserted??0}\n\nNote: MDB source read-only hai.`;
+  return `Device: ${d?.name||'Unknown'}\nModel: ${d?.model||'—'}\nSerial: ${d?.serial_number||d?.adms_sn||'—'}\nLocation: ${d?.location||'—'}\nIP: ${d?.device_ip||'—'}  Port: ${d?.device_port||'4370'}\nADMS SN: ${d?.adms_sn||'Not set'}\nADMS Push Port: ${d?.adms_port||'8080'}\nStatus: ${deviceStatusText(d)}\nMDB path: ${d?.path||'Not configured'}\nLast sync: ${d?.last_sync||'Never'}\nNew punches saved: ${d?.last_inserted??0}`;
 }
 function showDeviceInfo(id) {
   const d=(currentSettings.devices||[]).find(x=>String(x.id)===String(id))||currentSettings.device;
@@ -2081,15 +2082,43 @@ function renderDeviceUI(devices,activeId) {
   if(sidebar)sidebar.innerHTML=devices.map(d=>`<div class="nav-item device-nav-item ${String(d.id)===String(activeId)?'active':''}" data-status="${escapeHtml(d.status||'not_configured')}" title="${escapeHtml(d.name)} — ${escapeHtml(deviceStatusText(d))}" onclick="handleDeviceNav(${Number(d.id)})"><span class="device-nav-dot"></span><span class="nav-label">${escapeHtml(d.name)}</span></div>`).join('');
   const dashboard=document.getElementById('dashboardDevices');
   if(dashboard)dashboard.innerHTML=devices.map(d=>`<div class="device-mini-card"><div class="device-mini-icon">👁</div><div class="device-mini-info"><div class="device-mini-name">${escapeHtml(d.name)}</div><div class="device-mini-model">${escapeHtml(d.model||'ZKTeco biometric terminal')}</div><div class="device-mini-state ${d.status==='online'?'online':''}">● ${escapeHtml(deviceStatusText(d))}</div></div><div class="device-mini-actions"><button onclick="showDeviceInfo(${Number(d.id)})" title="Device information">ⓘ Info</button><button data-permission="super_admin" onclick="selectDevice(${Number(d.id)},true)">${String(d.id)===String(activeId)?'Selected':'Switch'}</button></div></div>`).join('')||'<div class="card">No devices added yet.</div>';
-  const cardHTML=devices.map(d=>`<div class="device-list-item ${String(d.id)===String(activeId)?'selected':''}"><div class="device-list-head"><div><div class="device-list-title">👁 ${escapeHtml(d.name)}</div><div class="device-list-sub">${escapeHtml(d.model||'ZKTeco')} · S/N: ${escapeHtml(d.serial_number||'—')}</div><div class="device-list-sub">Status: <strong>${escapeHtml(deviceStatusText(d))}</strong></div><div class="device-list-sub" title="${escapeHtml(d.path||'')}" style="overflow-wrap:anywhere">${escapeHtml(d.path||'MDB path not configured')}</div></div><button class="device-info-btn" onclick="showDeviceInfo(${Number(d.id)})" title="Device information">i</button></div><div class="device-list-actions"><button class="btn btn-primary btn-sm" data-permission="super_admin" onclick="selectDevice(${Number(d.id)},true)">${String(d.id)===String(activeId)?'Selected Device':'Switch Device'}</button><button class="btn btn-outline btn-sm" onclick="showDeviceInfo(${Number(d.id)})">ⓘ Info</button><button class="btn btn-outline btn-sm" data-permission="super_admin" onclick="editDevice(${Number(d.id)})">Edit</button><button class="btn btn-outline btn-sm" data-permission="super_admin" onclick="testSpecificDevice(${Number(d.id)})">Test MDB</button><button class="btn btn-outline btn-sm" data-permission="super_admin" onclick="syncSpecificDevice(${Number(d.id)})">Sync Now</button><button class="btn btn-red btn-sm" data-permission="super_admin" onclick="deleteDevice(${Number(d.id)})">Delete</button></div></div>`).join('')||'<div class="access-help">No devices configured yet.</div>';
+  const cardHTML=devices.map(d=>{
+    const isActive=String(d.id)===String(activeId);
+    const admsActive=d.adms_sn&&String(d.adms_sn).length>3;
+    const statusDot=d.status==='online'?'🟢':admsActive?'🔵':'⏳';
+    const statusLabel=admsActive&&d.status!=='online'?'ADMS Connected':deviceStatusText(d);
+    return `<div class="device-list-item ${isActive?'selected':''}">
+      <div class="device-list-head">
+        <div>
+          <div class="device-list-title">${statusDot} ${escapeHtml(d.name)}${d.location&&d.location!==d.name?' <span style="font-size:11px;color:var(--text3)">— '+escapeHtml(d.location)+'</span>':''}</div>
+          <div class="device-list-sub">${escapeHtml(d.model||'ZKTeco')} · S/N: ${escapeHtml(d.serial_number||d.adms_sn||'—')}</div>
+          ${d.device_ip?`<div class="device-list-sub">IP: <strong>${escapeHtml(d.device_ip)}</strong> · Port: ${escapeHtml(d.device_port||'4370')}</div>`:''}
+          ${d.adms_sn?`<div class="device-list-sub" style="color:var(--blue)">ADMS SN: ${escapeHtml(d.adms_sn)} · Push Port: ${escapeHtml(d.adms_port||'8080')}</div>`:''}
+          <div class="device-list-sub">Status: <strong>${escapeHtml(statusLabel)}</strong></div>
+        </div>
+        <button class="device-info-btn" onclick="showDeviceInfo(${Number(d.id)})" title="Device information">i</button>
+      </div>
+      <div class="device-list-actions">
+        <button class="btn btn-primary btn-sm" data-permission="super_admin" onclick="selectDevice(${Number(d.id)},true)">${isActive?'✓ Selected':'Switch to This'}</button>
+        <button class="btn btn-outline btn-sm" data-permission="super_admin" onclick="editDevice(${Number(d.id)})">Edit</button>
+        ${d.path?`<button class="btn btn-outline btn-sm" data-permission="super_admin" onclick="testSpecificDevice(${Number(d.id)})">Test MDB</button><button class="btn btn-outline btn-sm" data-permission="super_admin" onclick="syncSpecificDevice(${Number(d.id)})">Sync MDB</button>`:''}
+        <button class="btn btn-red btn-sm" data-permission="super_admin" onclick="deleteDevice(${Number(d.id)})">Delete</button>
+      </div>
+    </div>`;
+  }).join('')||'<div class="access-help">No devices configured yet. Click + Add Device to register a biometric terminal.</div>';
   const deviceCards=document.getElementById('deviceCards');if(deviceCards)deviceCards.innerHTML=cardHTML;
   const settingsCards=document.getElementById('settingsDeviceCards');if(settingsCards)settingsCards.innerHTML=cardHTML;
   document.querySelectorAll('#dashboardDevices [data-permission],#deviceCards [data-permission],#settingsDeviceCards [data-permission]').forEach(el=>el.classList.toggle('role-hidden',!roleAllowed(el.dataset.permission)));
   const active=devices.find(d=>String(d.id)===String(activeId))||currentSettings.device;
   if(active){
     const nm=document.getElementById('activeDeviceName'),model=document.getElementById('activeDeviceModel');
-    if(nm)nm.textContent=active.name||'ZKTeco uFace 800';if(model)model.textContent=`${active.model||'ZKTeco biometric terminal'} — S/N: ${active.serial_number||'Not configured'}`;
-    const dot=document.querySelector('#screen-device .status-dot');if(dot){dot.classList.toggle('status-pending',active.status!=='online');dot.textContent=(active.status==='online'?'🟢 ':'⏳ ')+deviceStatusText(active);}
+    if(nm)nm.textContent=active.name||'ZKTeco uFace 800';
+    const snLabel=active.adms_sn?` · ADMS SN: ${active.adms_sn}`:'';
+    const ipLabel=active.device_ip?` · IP: ${active.device_ip}`:'';
+    if(model)model.textContent=`${active.model||'ZKTeco biometric terminal'} — S/N: ${active.serial_number||active.adms_sn||'Not configured'}${ipLabel}${snLabel}`;
+    const dot=document.querySelector('#screen-device .status-dot');
+    const isAdms=active.adms_sn&&String(active.adms_sn).length>3;
+    if(dot){dot.classList.toggle('status-pending',active.status!=='online'&&!isAdms);dot.textContent=(active.status==='online'?'🟢 ':isAdms?'🔵 ':'⏳ ')+deviceStatusText(active);}
   }
   applyPermissions();
 }
@@ -2112,11 +2141,26 @@ function toggleAddDeviceForm(force) {
   form.style.display=force===true?'block':force===false?'none':form.style.display==='none'?'block':'none';
 }
 async function createDevice() {
-  const body={name:document.getElementById('newDeviceName').value.trim(),model:document.getElementById('newDeviceModel').value.trim(),serial_number:document.getElementById('newDeviceSerial').value.trim(),mdb_path:document.getElementById('newDevicePath').value.trim(),sync_interval:Number(document.getElementById('newDeviceInterval').value||90),auto_sync:false};
+  const g=id=>document.getElementById(id)?.value?.trim()||'';
+  const admsSn=g('newDeviceAdmsSn');
+  const body={
+    name:g('newDeviceName'),model:g('newDeviceModel')||'ZKTeco uFace 800',
+    serial_number:g('newDeviceSerial')||admsSn,
+    mdb_path:g('newDevicePath'),
+    adms_sn:admsSn,
+    location:g('newDeviceLocation'),
+    device_ip:g('newDeviceIp'),
+    device_port:g('newDevicePort')||'4370',
+    adms_port:g('newDeviceAdmsPort')||'8080',
+    sync_interval:90,auto_sync:false
+  };
+  if(!body.name){notify('Device name / location is required.','error');return;}
   try{
     const r=await apiJSON('/api/devices',{method:'POST',body:JSON.stringify(body)});
-    const id=r.device.id;toggleAddDeviceForm(false);['newDeviceName','newDeviceSerial','newDevicePath'].forEach(x=>document.getElementById(x).value='');
-    await selectDevice(id,true);notify('Device added. Verify its MDB path using Test MDB.');
+    const id=r.device.id;toggleAddDeviceForm(false);
+    ['newDeviceName','newDeviceSerial','newDevicePath','newDeviceAdmsSn','newDeviceLocation','newDeviceIp'].forEach(x=>{const el=document.getElementById(x);if(el)el.value='';});
+    await selectDevice(id,true);
+    notify(admsSn?`Device added. Configure device Cloud Server: IP=<this PC IP>, Port=${body.adms_port}.`:'Device added. Set att2000.mdb path and use Test MDB.');
   }catch(e){notify('Could not add device: '+e.message);}
 }
 async function editDevice(id) {

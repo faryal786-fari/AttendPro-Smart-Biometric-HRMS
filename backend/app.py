@@ -264,6 +264,9 @@ def init_db():
   osd_cols={r[1] for r in db.execute('PRAGMA table_info(pts_osd_records)')}
   if 'osd_type' not in osd_cols:
    db.execute("ALTER TABLE pts_osd_records ADD COLUMN osd_type TEXT NOT NULL DEFAULT 'temporary'")
+  dev_cols={r[1] for r in db.execute('PRAGMA table_info(devices)')}
+  for col,typ in [('adms_sn',"TEXT DEFAULT ''"),('location',"TEXT DEFAULT ''"),('device_ip',"TEXT DEFAULT ''"),('device_port',"TEXT DEFAULT '4370'"),('adms_port',"TEXT DEFAULT '8080'")]:
+   if col not in dev_cols:db.execute(f'ALTER TABLE devices ADD COLUMN {col} {typ}')
   for key,value in {'device_ip':'','device_port':'4370','device_comm_key':'0','auto_sync':'false','sync_seconds':'60','office_start':'09:00','grace_minutes':'15','weekend_days':'6','device_status':'not_configured','last_sync':'','last_error':'','access_path':'','access_auto':'false','access_interval':'90','access_last_sync':'','access_last_error':'','access_status':'not_configured','access_signature':'','access_last_attempt':'','active_device_id':''}.items():
    db.execute('INSERT OR IGNORE INTO settings(key,value) VALUES (?,?)',(key,value))
   # Migrate the older single-device settings into a multi-device table without
@@ -682,10 +685,17 @@ def device_status(db,device_id=None):
         status=setting(db,'access_status','not_configured');auto=setting(db,'access_auto')=='true';interval=int(setting(db,'access_interval','90'))
         last_test=setting(db,'access_last_test') or None;last_fetched=int(setting(db,'access_last_fetched','0') or 0);last_inserted=int(setting(db,'access_last_inserted','0') or 0)
         name='ZKTeco uFace 800';model='ZKTeco uFace 800';serial='Not configured';ident=device_id or None
+        adms_sn='';location='';device_ip='';device_port='4370';adms_port_val='8080'
     else:
         path=row['mdb_path'];last=row['last_sync'];error=row['last_error'];status=row['status'];auto=bool(row['auto_sync']);interval=int(row['sync_interval'])
         last_test=row['last_test'];last_fetched=int(row['last_fetched'] or 0);last_inserted=int(row['last_inserted'] or 0)
         name=row['name'];model=row['model'];serial=row['serial_number'];ident=row['id']
+        rk=row.keys()
+        adms_sn=row['adms_sn'] if 'adms_sn' in rk else ''
+        location=row['location'] if 'location' in rk else ''
+        device_ip=row['device_ip'] if 'device_ip' in rk else ''
+        device_port=row['device_port'] if 'device_port' in rk else '4370'
+        adms_port_val=row['adms_port'] if 'adms_port' in rk else '8080'
     modified=None
     if path:
         try:
@@ -693,7 +703,8 @@ def device_status(db,device_id=None):
             if status=='online' and (local_now()-datetime.fromisoformat(modified)).total_seconds()>86400:status='stale_source'
         except OSError:status='missing_file'
     return {'id':ident,'name':name,'model':model,'serial_number':serial,'path':path or '',
-        'status':status if path else 'not_configured','configured':bool(path),'auto_sync':auto,'sync_interval':interval,
+        'adms_sn':adms_sn or '','location':location or '','device_ip':device_ip or '','device_port':device_port or '4370','adms_port':adms_port_val or '8080',
+        'status':status if path else ('adms_active' if adms_sn else 'not_configured'),'configured':bool(path or adms_sn),'auto_sync':auto,'sync_interval':interval,
         'last_sync':last or None,'last_test':last_test,'file_modified':modified,'error':error or None,
         'last_fetched':last_fetched,'last_inserted':last_inserted,
         'source':'Microsoft Access MDB (existing ZKTeco software)'}
@@ -2850,12 +2861,17 @@ async def create_device(request:Request):
  path=validate_mdb_path(body.get('mdb_path',''))
  model=str(body.get('model') or 'ZKTeco uFace 800').strip()[:120]
  serial=str(body.get('serial_number') or 'Not configured').strip()[:120]
+ adms_sn=str(body.get('adms_sn') or '').strip()[:120]
+ location=str(body.get('location') or '').strip()[:200]
+ device_ip=str(body.get('device_ip') or '').strip()[:60]
+ device_port=str(body.get('device_port') or '4370').strip()[:10]
+ adms_port_val=str(body.get('adms_port') or '8080').strip()[:10]
  try:interval=int(body.get('sync_interval',90))
  except (TypeError,ValueError):raise HTTPException(400,'Invalid sync interval')
  if not 30<=interval<=86400:raise HTTPException(400,'Sync interval must be 30–86400 seconds')
  with connection() as db:
-  cur=db.execute('''INSERT INTO devices(name,model,serial_number,mdb_path,auto_sync,sync_interval,status)
-   VALUES(?,?,?,?,?,?,?)''',(name,model,serial,path,1 if body.get('auto_sync') else 0,interval,'not_tested' if path else 'not_configured'))
+  cur=db.execute('''INSERT INTO devices(name,model,serial_number,mdb_path,auto_sync,sync_interval,status,adms_sn,location,device_ip,device_port,adms_port)
+   VALUES(?,?,?,?,?,?,?,?,?,?,?,?)''',(name,model,serial,path,1 if body.get('auto_sync') else 0,interval,'not_tested' if path else ('adms_configured' if adms_sn else 'not_configured'),adms_sn,location,device_ip,device_port,adms_port_val))
   ident=cur.lastrowid
   if not active_device_id(db):db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('active_device_id',?)",(str(ident),))
   return {'success':True,'device':device_status(db,ident),'devices':all_devices(db)}
@@ -2871,6 +2887,8 @@ async def update_device(device_id:int,request:Request):
     value=str(body[key] or '').strip()[:120]
     if key=='name' and not value:raise HTTPException(400,'Device name required')
     values[key]=value
+  for key in ('adms_sn','location','device_ip','device_port','adms_port'):
+   if key in body:values[key]=str(body[key] or '').strip()[:200]
   if 'mdb_path' in body:
    path=validate_mdb_path(body['mdb_path']);values['mdb_path']=path
    if path!=row['mdb_path']:

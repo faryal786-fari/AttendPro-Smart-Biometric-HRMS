@@ -334,12 +334,12 @@
   <div class="sb-section">Trainee Management</div>
   <div class="nav-item" onclick="showScreen('trainees',this)" data-screen="trainees"><span class="nav-label">All Trainees</span></div>
   <div class="nav-item" onclick="showScreen('pts-trainee-attendance',this)" data-screen="pts-trainee-attendance"><span class="nav-label">Trainee Attendance</span></div>
-<div class="nav-item" onclick="showScreen('pts-trainee-osd',this)" data-screen="pts-trainee-osd"><span class="nav-label">Trainee OSD / Permission</span></div>
-<div class="nav-item" onclick="showScreen('pts-trainee-osd-permission',this)" data-screen="pts-trainee-osd-permission"><span class="nav-label">Trainee OSD Permission Records</span></div>
+<div class="nav-item" onclick="showScreen('pts-trainee-osd',this)" data-screen="pts-trainee-osd"><span class="nav-label">Trainee OSD</span></div>
+<div class="nav-item" onclick="showScreen('pts-trainee-osd-permission',this)" data-screen="pts-trainee-osd-permission"><span class="nav-label">Trainee OSD Permission</span></div>
 
   <div class="sb-section">Staff Management</div>
   <div class="nav-item" onclick="showScreen('employees',this)" data-screen="employees"><span class="nav-label">All Staff</span></div>
-<div class="nav-item" onclick="showScreen('pts-staff-osd',this)" data-screen="pts-staff-osd"><span class="nav-label">Staff OSD / Permission</span></div>
+<div class="nav-item" onclick="showScreen('pts-staff-osd',this)" data-screen="pts-staff-osd"><span class="nav-label">Staff OSD</span></div>
 <div class="nav-item" onclick="showScreen('pts-staff-osd-permission',this)" data-screen="pts-staff-osd-permission"><span class="nav-label">Staff OSD Permission</span></div>
 <div class="nav-item" onclick="showScreen('pts-staff-osd-permanent',this)" data-screen="pts-staff-osd-permanent"><span class="nav-label">Staff OSD Permanent</span></div>
 
@@ -377,15 +377,15 @@
     </button>
     <div class="sb-nav-group-items" id="viewOnlyTraineeNavItems"><div class="nav-item" onclick="showScreen('trainees',this)" data-screen="trainees"><span class="nav-label">All Trainees</span></div>
 <div class="nav-item" onclick="showScreen('pts-trainee-attendance',this)" data-screen="pts-trainee-attendance"><span class="nav-label">Trainee Attendance</span></div>
-<div class="nav-item" onclick="showScreen('pts-trainee-osd',this)" data-screen="pts-trainee-osd"><span class="nav-label">Trainee OSD / Permission</span></div>
-<div class="nav-item" onclick="showScreen('pts-trainee-osd-permission',this)" data-screen="pts-trainee-osd-permission"><span class="nav-label">Trainee OSD Permission Records</span></div></div>
+<div class="nav-item" onclick="showScreen('pts-trainee-osd',this)" data-screen="pts-trainee-osd"><span class="nav-label">Trainee OSD</span></div>
+<div class="nav-item" onclick="showScreen('pts-trainee-osd-permission',this)" data-screen="pts-trainee-osd-permission"><span class="nav-label">Trainee OSD Permission</span></div></div>
   </section>
   <section class="sb-nav-group" data-group="view-only-staff">
     <button class="sb-section-toggle" type="button" aria-expanded="false" aria-controls="viewOnlyStaffNavItems" onclick="toggleViewOnlyNavGroup('staff')">
       <span class="sb-section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span class="sb-section-label">Staff Management</span><svg class="sb-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
     </button>
     <div class="sb-nav-group-items" id="viewOnlyStaffNavItems"><div class="nav-item" onclick="showScreen('employees',this)" data-screen="employees"><span class="nav-label">All Staff</span></div>
-<div class="nav-item" onclick="showScreen('pts-staff-osd',this)" data-screen="pts-staff-osd"><span class="nav-label">Staff OSD / Permission</span></div>
+<div class="nav-item" onclick="showScreen('pts-staff-osd',this)" data-screen="pts-staff-osd"><span class="nav-label">Staff OSD</span></div>
 <div class="nav-item" onclick="showScreen('pts-staff-osd-permission',this)" data-screen="pts-staff-osd-permission"><span class="nav-label">Staff OSD Permission</span></div>
 <div class="nav-item" onclick="showScreen('pts-staff-osd-permanent',this)" data-screen="pts-staff-osd-permanent"><span class="nav-label">Staff OSD Permanent</span></div></div>
   </section>
@@ -1131,12 +1131,15 @@
   <div id="deviceCards" class="device-list-grid"></div>
   <div id="addDeviceForm" style="display:none;border-top:1px solid var(--gray200);margin-top:14px;padding-top:14px">
     <div class="user-form-grid">
-      <div class="form-group"><label class="form-label">Device Name</label><input class="form-input" id="newDeviceName" placeholder="Main Gate Device"></div>
-      <div class="form-group"><label class="form-label">Model</label><input class="form-input" id="newDeviceModel" value="ZKTeco uFace 800"></div>
-      <div class="form-group"><label class="form-label">Serial Number</label><input class="form-input" id="newDeviceSerial" placeholder="Serial number"></div>
-      <div class="form-group"><label class="form-label">Sync Interval (seconds)</label><input class="form-input" id="newDeviceInterval" type="number" min="30" value="90"></div>
-      <div class="form-group"><label class="form-label">ADMS Local Server Port</label><input class="form-input" id="newDeviceAdmsPort" type="number" min="1" max="65535" value="8080" placeholder="8080"><div class="access-help" style="font-size:11px;margin-top:4px">Enter this port in ZKTeco device: Menu → Comm → Cloud Server → Port</div></div>
-      <div class="form-group" style="grid-column:1/-1"><label class="form-label">Full path to this device's att2000.mdb (optional — only if using MDB sync)</label><input class="form-input" id="newDevicePath" placeholder="/mnt/zkteco/device2/att2000.mdb"></div>
+      <div class="form-group"><label class="form-label">Device Name / Location</label><input class="form-input" id="newDeviceName" placeholder="e.g. Ladies 1 Trainee Gate"></div>
+      <div class="form-group"><label class="form-label">Model</label><select class="form-input" id="newDeviceModel"><option value="ZKTeco uFace 800">ZKTeco uFace 800</option><option value="ZKTeco K50/iD">ZKTeco K50/iD</option><option value="ZKTeco K50">ZKTeco K50</option><option value="ZKTeco uFace 800 (New)">ZKTeco uFace 800 (New)</option></select></div>
+      <div class="form-group"><label class="form-label">Device IP Address</label><input class="form-input" id="newDeviceIp" placeholder="192.168.10.8"></div>
+      <div class="form-group"><label class="form-label">Device Port (TCP)</label><input class="form-input" id="newDevicePort" type="number" value="4370" min="1" max="65535"></div>
+      <div class="form-group"><label class="form-label">ADMS Serial Number (SN)</label><input class="form-input" id="newDeviceAdmsSn" placeholder="e.g. RKQ4253600183"><div class="access-help" style="font-size:11px;margin-top:3px">Found on device: Menu → System Info → Device Serial No.</div></div>
+      <div class="form-group"><label class="form-label">Hardware Serial Number</label><input class="form-input" id="newDeviceSerial" placeholder="Same as ADMS SN usually"></div>
+      <div class="form-group"><label class="form-label">Area / Location Tag</label><input class="form-input" id="newDeviceLocation" placeholder="e.g. Main Gate, HRMIS Office"></div>
+      <div class="form-group"><label class="form-label">ADMS Push Port (Local Server)</label><input class="form-input" id="newDeviceAdmsPort" type="number" min="1" max="65535" value="8080" placeholder="8080"><div class="access-help" style="font-size:11px;margin-top:3px">Set this same port in device: Menu → Comm → Cloud Server → Port</div></div>
+      <div class="form-group" style="grid-column:1/-1"><label class="form-label">att2000.mdb path (optional — only if using MDB sync, leave blank for ADMS)</label><input class="form-input" id="newDevicePath" placeholder="/mnt/zkteco/att2000.mdb"></div>
     </div>
     <div class="access-actions"><button class="btn btn-primary" onclick="createDevice()">Save Device</button><button class="btn btn-outline" onclick="toggleAddDeviceForm(false)">Cancel</button></div>
   </div>
