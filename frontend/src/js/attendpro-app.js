@@ -966,10 +966,10 @@ async function loadRealData(forceDate=false) {
     }
     const shift=document.getElementById('staffDashboardShift')?.value||'';
     const dashboardDateEl=document.getElementById('staffDashboardDate');
-    if(!userSelectedDate&&dashboardDateEl&&!dashboardDateEl.value)dashboardDateEl.value=previousDay();
-    const preferredDate=(userSelectedDate&&document.getElementById('liveDate')?.value)
-      ?document.getElementById('liveDate').value
-      :(dashboardDateEl?.value||previousDay());
+    // Let backend return MAX(work_date) on first load — don't force yesterday if user hasn't picked a date
+    const preferredDate=userSelectedDate
+      ?(document.getElementById('liveDate')?.value||dashboardDateEl?.value||null)
+      :(dashboardDateEl?.value||null);
     const q=new URLSearchParams();if(preferredDate)q.set('date',preferredDate);if(shift)q.set('shift',shift);
     const health=await apiJSON('/api/health');
     const selectedDash=await apiJSON('/api/dashboard'+(q.toString()?'?'+q.toString():''));
