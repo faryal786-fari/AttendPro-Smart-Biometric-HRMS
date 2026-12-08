@@ -435,9 +435,11 @@ def _record_matches_staff_employee(record, employee):
  identifiers.discard('')
  return bool(person_id and person_id in identifiers)
 
-def _staff_attendance_overrides(db, work_day, shift=''):
+def _staff_attendance_overrides(db, work_day, shift='', device_emp_ids=None):
  employees=rows_as_dict(db.execute('SELECT id,badge_number,device_user_id,source_userid,name,department,designation,shift FROM employees WHERE active=1').fetchall())
  eligible={int(e['id']):e for e in employees}
+ if device_emp_ids is not None:
+  eligible={ident:e for ident,e in eligible.items() if ident in device_emp_ids}
  if shift:
   daily_map={int(r['employee_id']):dict(r) for r in db.execute(
    'SELECT employee_id,shift,status,clock_in,clock_out FROM daily WHERE work_date=?',(work_day,)).fetchall()}
@@ -586,7 +588,9 @@ def _view_only_dashboard_payload(work_day=None,shift=''):
  if day>today_iso():raise HTTPException(403,'View Only accounts cannot view future attendance dates.')
  shift=str(shift or '').strip()
  with connection() as db:
-  state=_staff_attendance_overrides(db,day,shift)
+  dev_id=active_device_id(db)
+  dev_emp_ids=_device_employee_ids(db,dev_id)
+  state=_staff_attendance_overrides(db,day,shift,dev_emp_ids)
   metrics=overview(db,day,shift,state)
   raw=rows_as_dict(db.execute('''SELECT e.id,e.badge_number,e.name,e.department,e.designation,e.shift,
     d.status,d.clock_in,d.clock_out,d.shift daily_shift
@@ -685,17 +689,34 @@ def _view_only_dashboard_payload(work_day=None,shift=''):
   'attendance_percentage','absence_percentage','missing_check_in','missing_check_out','incomplete',
   'osd','osd_permanent','medical_leave')}
  public_metrics.update({'shift_duty':metrics.get('shift_duty',0),'duty_rest':metrics.get('duty_rest',0)})
+ device_list=all_devices(db)
  return {'date':day,'shift':shift or 'All Shifts','is_today':day==today_iso(),
          'metrics':public_metrics,'attendance_metrics':attendance_metrics,
          'attendance':attendance,'distribution':distribution,'branch_summary':branch_summary,
          'category_summary':category_summary,'rank_summary':[{'rank':x['category'],'total':x['total']} for x in category_summary],
          'shift_summary':shift_summary,'checkin_hours':checkin_hours,
-         'announcements':announcements[:12]}
+         'announcements':announcements[:12],
+         'devices':device_list['items'],'active_device_id':device_list['active_device_id']}
 
 
 def active_device_id(db):
  try:return int(setting(db,'active_device_id','') or 0)
  except (TypeError,ValueError):return 0
+
+def _device_employee_ids(db,device_id):
+ """Return frozenset of employee IDs with punches from this device, or None (=no filter)."""
+ if not device_id:return None
+ try:
+  dev=db.execute('SELECT id,adms_sn,serial_number FROM devices WHERE id=?',(int(device_id),)).fetchone()
+ except Exception:return None
+ if not dev:return None
+ sources=[f'mdb:{dev["id"]}']
+ sn=str(dev['adms_sn'] or dev['serial_number'] or '').strip()
+ if sn and sn not in ('Not configured',''):sources.append(f'adms:{sn}')
+ ph=','.join('?'*len(sources))
+ rows=db.execute(f'SELECT DISTINCT employee_id FROM daily WHERE source IN ({ph})',sources).fetchall()
+ if not rows:return None  # device exists but has no data yet — do not filter
+ return frozenset(int(r[0]) for r in rows)
 
 def device_status(db,device_id=None):
     if device_id is None:device_id=active_device_id(db)
@@ -1265,7 +1286,9 @@ def dashboard(request:Request,date:Optional[str]=None,shift:str=''):
   return {**_view_only_dashboard_payload(date,shift),'view_only':True}
  with connection() as db:
   d=requested_date(db,date)
-  staff_state=_staff_attendance_overrides(db,d,shift)
+  dev_id=active_device_id(db)
+  dev_emp_ids=_device_employee_ids(db,dev_id)
+  staff_state=_staff_attendance_overrides(db,d,shift,dev_emp_ids)
   stats=overview(db,d,shift,staff_state)
   depts=department_summary(db,d,shift,staff_state)
   categories=staff_category_summary(db,d,shift,staff_state)

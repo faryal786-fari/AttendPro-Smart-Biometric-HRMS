@@ -737,6 +737,7 @@ async function loadViewOnlyDashboard(dateOverride=''){
   const query=new URLSearchParams({date:selectedDate});if(dashboardShift)query.set('shift',dashboardShift);
   const data=await apiJSON('/api/view-only/dashboard?'+query.toString());
   viewOnlyPayload=data;viewOnlyRows=Array.isArray(data.attendance)?data.attendance:[];currentDataDate=data.date||selectedDate;
+  if(data.devices){currentSettings.devices=data.devices;currentSettings.active_device_id=data.active_device_id;renderDeviceUI(data.devices,data.active_device_id);}
   ['viewOnlyDate','liveDate','ptsLiveDate'].forEach(id=>{const el=document.getElementById(id);if(el){el.max=today();el.value=currentDataDate;}});
   const m=data.metrics||{},am=data.attendance_metrics||{};
   const put=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=Number(value||0).toLocaleString();};
