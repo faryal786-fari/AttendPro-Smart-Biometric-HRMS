@@ -6,3 +6,4 @@ python-dotenv>=1,<2
 redis>=5.0,<7
 
 python-multipart
+tzdata>=2024.1
