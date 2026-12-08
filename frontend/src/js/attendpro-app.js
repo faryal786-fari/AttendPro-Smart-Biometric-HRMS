@@ -1064,7 +1064,7 @@ async function loadHistoryForRange(render=true) {
         timetable:r.shift||'—',schedIn:/^\d{2}:\d{2}$/.test(String(r.shift||''))?r.shift:'—',schedOut:'—',cin,cout:cout==='—'&&cin!=='—'?'Pending':cout,wh:mins>0?`${Math.floor(mins/60)}h ${mins%60}m`:'—',late:r.late_minutes?`${r.late_minutes} min`:'—',late_minutes:r.late_minutes||0,earlyDep:r.early_minutes?`${r.early_minutes} min`:'—',early_minutes:r.early_minutes||0,ot:'—',status:statusName,absent:statusName==='Absent'?'True':'',source:r.source||''};
     }));
     if(render)renderRecords();
-  } catch(e){console.warn('History load failed:',e.message);}
+  } catch(e){console.warn('History load failed:',e.message);notify('Could not load attendance records: '+englishMessage(e.message),'error');}
 }
 function diffMins(t1,t2){const [h1,m1]=t1.split(':').map(Number);const [h2,m2]=t2.split(':').map(Number);return Math.abs((h2*60+m2)-(h1*60+m1));}
 
@@ -1819,12 +1819,19 @@ function buildDashboard(){
 }
 
 async function renderRecords(){
+  const from=document.getElementById('recFrom').value;
+  const to=document.getElementById('recTo').value;
+  if(from&&to&&from>to){
+    document.getElementById('recTo').value=from;
+    document.getElementById('recFrom').value=to;
+    notify('Date range was reversed — dates have been swapped.','warning');
+  }
   await loadHistoryForRange(false);
   const dept=document.getElementById('recDept').value;
   const status=document.getElementById('recStatus').value;
-  const from=document.getElementById('recFrom').value;
-  const to=document.getElementById('recTo').value;
-  const data=recData.filter(r=>(!from||r.date>=from)&&(!to||r.date<=to)&&(!dept||r.dept===dept)&&(!status||r.status===status));
+  const from2=document.getElementById('recFrom').value;
+  const to2=document.getElementById('recTo').value;
+  const data=recData.filter(r=>(!from2||r.date>=from2)&&(!to2||r.date<=to2)&&(!dept||r.dept===dept)&&(!status||r.status===status));
   const pp=15,total=data.length,pages=Math.ceil(total/pp)||1;
   if(recPage>pages)recPage=1;
   const slice=data.slice((recPage-1)*pp,recPage*pp);

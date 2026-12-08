@@ -11,7 +11,7 @@ import httpx
 from fastapi import HTTPException
 from pathlib import Path
 from dotenv import load_dotenv
-load_dotenv(Path(__file__).resolve().parents[1]/'.env',override=False)
+load_dotenv(Path(__file__).resolve().parents[1]/'.env',override=True)
 
 ROLES=('view_only','supervisor','super_admin')
 

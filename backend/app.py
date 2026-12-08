@@ -3381,6 +3381,7 @@ async def adms_push(request:Request):
  sn=str(body.get('sn') or 'adms')
  punches=body.get('punches') or []
  employees_in=body.get('employees') or []
+ device_ip=str(body.get('device_ip') or '').strip()
  source_tag=f'adms:{sn}'
  if not isinstance(punches,list) or not isinstance(employees_in,list):
   raise HTTPException(400,'punches and employees must be arrays')
@@ -3442,6 +3443,13 @@ async def adms_push(request:Request):
      source=excluded.source,updated_at=CURRENT_TIMESTAMP''',
      (eid,day,status_str,first[11:16] if first else None,last[11:16] if last else None,late,work,office_start,source_tag))
    db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('last_adms_push',?)",(stamp(),))
+   # Auto-configure device: match by IP or adms_sn, mark online
+   dev=None
+   if device_ip:dev=db.execute("SELECT id FROM devices WHERE device_ip=?",(device_ip,)).fetchone()
+   if not dev:dev=db.execute("SELECT id FROM devices WHERE adms_sn=?",(sn,)).fetchone()
+   if not dev:dev=db.execute("SELECT id FROM devices WHERE adms_sn='' OR adms_sn IS NULL ORDER BY id LIMIT 1").fetchone()
+   if dev:
+    db.execute("UPDATE devices SET adms_sn=?,status='online',last_sync=? WHERE id=?",(sn,stamp(),dev['id']))
  return {'success':True,'sn':sn,'employees_seen':people,'new_punches':new_punches,'updated_days':len(updated_days)}
 
 @app.post('/api/employees/cleanup-dummy')

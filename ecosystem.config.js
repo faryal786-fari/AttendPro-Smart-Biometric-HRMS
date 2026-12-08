@@ -17,10 +17,9 @@ module.exports = {
         PYTHONPATH: 'C:/AttendPro',
         ATTENDANCE_DATA_DIR: 'C:/AttendPro/data',
         APP_TIMEZONE: 'Asia/Karachi',
-        SUPABASE_ENABLED: 'false',
         ATTENDPRO_PUBLIC_ORIGIN: 'http://192.168.10.19:8000',
         ATTENDPRO_ALLOWED_ORIGINS: 'http://192.168.10.19:8000,http://localhost:8000,http://127.0.0.1:8000',
-        // SECRET_KEY loaded from C:\AttendPro\.env by python-dotenv at startup
+        // Supabase credentials and SECRET_KEY are loaded from C:\AttendPro\.env at startup
       },
       watch: false,
       autorestart: true,
@@ -39,6 +38,10 @@ module.exports = {
       autorestart: true,
       max_restarts: 10,
       restart_delay: 3000,
+      env: {
+        ATTENDPRO_BACKEND_URL: 'http://127.0.0.1:8000',
+        TIMEZONE: '5',
+      },
       log_file: 'C:/Users/MoAzZaM/uface800-adms/uface800-adms/logs/adms.log',
       error_file: 'C:/Users/MoAzZaM/uface800-adms/uface800-adms/logs/adms-error.log',
       out_file: 'C:/Users/MoAzZaM/uface800-adms/uface800-adms/logs/adms-out.log',
