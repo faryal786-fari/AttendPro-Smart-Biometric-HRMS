@@ -480,6 +480,12 @@
       <tbody id="ptsRecentActivityTbody"><tr><td colspan="5">Loading trainee activity…</td></tr></tbody></table></div>
     </div>
   </div>
+  <div style="margin-top:16px">
+    <button type="button" onclick="showScreen('trainees',document.querySelector('[data-screen=trainees]'));loadPtsTrainees()" style="display:flex;width:100%;align-items:center;justify-content:space-between;padding:14px 20px;background:linear-gradient(135deg,#312e81,#4f46e5);color:#fff;border:0;border-radius:14px;cursor:pointer;font-size:14px;font-weight:600;box-shadow:0 4px 12px rgba(79,70,229,.28);transition:box-shadow .15s" onmouseenter="this.style.boxShadow='0 6px 18px rgba(79,70,229,.42)'" onmouseleave="this.style.boxShadow='0 4px 12px rgba(79,70,229,.28)'">
+      <span style="display:flex;align-items:center;gap:8px">👥 View All Trainees</span>
+      <span style="display:flex;align-items:center;gap:10px"><span style="background:rgba(255,255,255,.2);border-radius:20px;padding:3px 10px;font-size:12px" id="traineeViewAllBadge">— enrolled</span><span style="font-size:18px">→</span></span>
+    </button>
+  </div>
 </div>
 <div id="ptsStaffDashboard">
 <div class="pts-dashboard-toolbar staff-dashboard-toolbar"><label>Attendance date <input type="date" id="staffDashboardDate" onchange="loadStaffDashboardFilters()"></label><label>Shift <select id="staffDashboardShift" onchange="loadStaffDashboardFilters()"><option value="">All Shifts</option><option value="Morning">Morning</option><option value="General">General</option><option value="Evening">Evening</option></select></label><button class="btn btn-outline btn-sm" type="button" onclick="loadRealData(true)">↻ Refresh</button></div>
@@ -623,6 +629,12 @@
     <div id="exceptions"></div>
   </div>
 </div>
+<div style="margin-top:16px">
+  <button type="button" onclick="showScreen('employees',document.querySelector('[data-screen=employees]'));initStaffDeviceTabs()" style="display:flex;width:100%;align-items:center;justify-content:space-between;padding:14px 20px;background:linear-gradient(135deg,#0c4a6e,#0369a1);color:#fff;border:0;border-radius:14px;cursor:pointer;font-size:14px;font-weight:600;box-shadow:0 4px 12px rgba(3,105,161,.28);transition:box-shadow .15s" onmouseenter="this.style.boxShadow='0 6px 18px rgba(3,105,161,.42)'" onmouseleave="this.style.boxShadow='0 4px 12px rgba(3,105,161,.28)'">
+    <span style="display:flex;align-items:center;gap:8px">👮 View All Staff</span>
+    <span style="display:flex;align-items:center;gap:10px"><span style="background:rgba(255,255,255,.2);border-radius:20px;padding:3px 10px;font-size:12px" id="staffViewAllBadge">— registered</span><span style="font-size:18px">→</span></span>
+  </button>
+</div>
 </div>
 </div><!-- /fullDashboardContent -->
 <div id="viewOnlyDashboard" class="view-only-dashboard" style="display:none">
@@ -761,11 +773,16 @@
 <div id="screen-trainees" class="screen">
   <div class="page-hdr"><div><div class="page-title">All Trainees</div><div class="page-sub">Police Training College Lahore trainee roster — device-wise and PTS records</div></div><div class="access-actions"><button class="btn btn-outline" type="button" onclick="downloadPtsTraineeTemplate()">↓ Download Template</button><button data-permission="attendance_edit" class="btn btn-outline" type="button" onclick="document.getElementById('ptsTraineeImportInput').click()">↑ Import Excel</button><button data-permission="attendance_edit" class="btn btn-primary" type="button" onclick="openPtsTraineeModal()">＋ Add Trainee</button><input id="ptsTraineeImportInput" type="file" accept=".xlsx,.csv" hidden onchange="importPtsTrainees(this)"></div></div>
 
+  <!-- Management Summary Cards -->
+  <div id="traineeMgmtSummary" class="metric-row" style="margin-bottom:16px">
+    <div class="metric-box"><div class="metric-val" id="tmsTotal">—</div><div class="metric-lbl">Total Enrolled</div></div>
+    <div class="metric-box"><div class="metric-val" id="tmsActive" style="color:var(--green,#10b981)">—</div><div class="metric-lbl">Active</div></div>
+  </div>
+
   <!-- Device Employee Search Bar -->
   <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap">
     <input class="f-input" id="traineeDeviceSearch" type="search" placeholder="🔍 Search all trainees by name, badge or department…" oninput="filterTraineeDeviceList()" style="flex:1;min-width:220px">
     <button class="btn btn-outline btn-sm" onclick="loadTraineeDeviceEmployees(currentTraineeDevTab)">↻ Refresh</button>
-    <button data-permission="attendance_edit" class="btn btn-primary btn-sm" onclick="openAddEmployeeModal()">＋ Add Employee</button>
   </div>
 
   <!-- Device tabs for trainee devices -->
@@ -780,7 +797,7 @@
     <div style="max-height:380px;overflow-y:auto">
       <table style="width:100%;border-collapse:collapse;font-size:13px">
         <thead style="position:sticky;top:0;background:var(--bg2,#f8fafc);z-index:1">
-          <tr><th style="padding:8px 10px;text-align:left;font-weight:600">Sr.</th><th style="padding:8px 10px;text-align:left;font-weight:600">Badge / AC-No.</th><th style="padding:8px 10px;text-align:left;font-weight:600">Name</th><th style="padding:8px 10px;text-align:left;font-weight:600">Branch / Department</th><th style="padding:8px 10px;text-align:left;font-weight:600">Device</th><th style="padding:8px 10px;text-align:left;font-weight:600">Actions</th></tr>
+          <tr><th style="padding:8px 10px;text-align:left;font-weight:600">Sr.</th><th style="padding:8px 10px;text-align:left;font-weight:600">Badge / AC-No.</th><th style="padding:8px 10px;text-align:left;font-weight:600">Name</th><th style="padding:8px 10px;text-align:left;font-weight:600">Branch / Department</th><th style="padding:8px 10px;text-align:left;font-weight:600">Device</th></tr>
         </thead>
         <tbody id="traineeDevListBody"><tr><td colspan="6" style="padding:18px;text-align:center;color:var(--text2)">Select a device tab above to view employees.</td></tr></tbody>
       </table>
@@ -910,6 +927,12 @@
  <button class="btn btn-primary" onclick="openAddEmployeeForm()" data-permission="super_admin">+ Add Employee</button>
 </div>
 
+<!-- Management Summary Cards -->
+<div id="staffMgmtSummary" class="metric-row" style="margin-bottom:16px">
+  <div class="metric-box"><div class="metric-val" id="smsTotal">—</div><div class="metric-lbl">Total Staff</div></div>
+  <div class="metric-box"><div class="metric-val" id="smsPresent" style="color:var(--green,#10b981)">—</div><div class="metric-lbl">Present Today</div></div>
+</div>
+
 <!-- Device Employee Search Bar -->
 <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap">
   <input class="f-input" id="staffDeviceSearch" type="search" placeholder="🔍 Search all staff by name, badge or department…" oninput="filterStaffDeviceList()" style="flex:1;min-width:220px">
@@ -928,9 +951,9 @@
   <div style="max-height:380px;overflow-y:auto">
     <table style="width:100%;border-collapse:collapse;font-size:13px">
       <thead style="position:sticky;top:0;background:var(--bg2,#f8fafc);z-index:1">
-        <tr><th style="padding:8px 10px;text-align:left;font-weight:600">Sr.</th><th style="padding:8px 10px;text-align:left;font-weight:600">Badge / AC-No.</th><th style="padding:8px 10px;text-align:left;font-weight:600">Name</th><th style="padding:8px 10px;text-align:left;font-weight:600">Branch / Department</th><th style="padding:8px 10px;text-align:left;font-weight:600">Device</th><th style="padding:8px 10px;text-align:left;font-weight:600">Actions</th></tr>
+        <tr><th style="padding:8px 10px;text-align:left;font-weight:600">Sr.</th><th style="padding:8px 10px;text-align:left;font-weight:600">Badge / AC-No.</th><th style="padding:8px 10px;text-align:left;font-weight:600">Name</th><th style="padding:8px 10px;text-align:left;font-weight:600">Branch / Department</th><th style="padding:8px 10px;text-align:left;font-weight:600">Device</th></tr>
       </thead>
-      <tbody id="staffDevListBody"><tr><td colspan="6" style="padding:18px;text-align:center;color:var(--text2)">Select a device tab above to view staff.</td></tr></tbody>
+      <tbody id="staffDevListBody"><tr><td colspan="5" style="padding:18px;text-align:center;color:var(--text2)">Select a device tab above to view staff.</td></tr></tbody>
     </table>
   </div>
 </div>

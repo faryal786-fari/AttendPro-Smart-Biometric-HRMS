@@ -1,4 +1,4 @@
-window.ATTENDPRO_BUILD = "2026-12-14-aa";
+window.ATTENDPRO_BUILD = "2026-12-14-ab";
 
 const apEnglishText = new Map([
  ['Could not load settings:','Could not load settings:'],['Could not save settings:','Could not save settings:'],
@@ -543,6 +543,7 @@ function renderStaffDashboardAnalytics(){
   if(searchShift&&toolbarShift&&toolbarShift!=='All Shifts'){searchShift.value=toolbarShift;staffDashboardToolbarShift=toolbarShift;}
   else if(searchShift&&staffDashboardToolbarShift&&searchShift.value===staffDashboardToolbarShift){searchShift.value='';staffDashboardToolbarShift='';}
   renderStaffDashboardEmployeeSearch();
+  updateStaffMgmtSummary();
 }
 function renderViewOnlyStaffAnalytics(){
   const categories=viewOnlyPayload?.category_summary||[],branches=viewOnlyPayload?.branch_summary||[];
@@ -654,6 +655,52 @@ function updateStrengthSummary(){
   if(e('scStaffPresent'))e('scStaffPresent').textContent=sp!==null?Number(sp).toLocaleString('en-US'):'—';
   if(e('scTraineeTotal'))e('scTraineeTotal').textContent=tt!==null?Number(tt).toLocaleString('en-US'):'—';
   if(e('scTraineePresent'))e('scTraineePresent').textContent=tp!==null?Number(tp).toLocaleString('en-US'):'—';
+  // Update View All badges
+  const tBadge=document.getElementById('traineeViewAllBadge');
+  if(tBadge&&tt!==null)tBadge.textContent=Number(tt).toLocaleString('en-US')+' enrolled';
+  const sBadge=document.getElementById('staffViewAllBadge');
+  if(sBadge&&st!==null)sBadge.textContent=Number(st).toLocaleString('en-US')+' registered';
+  // Update management screen totals (non-API, from already-loaded data)
+  if(e('smsTotal')&&st!==null)e('smsTotal').textContent=Number(st).toLocaleString('en-US');
+  if(e('smsPresent')&&sp!==null)e('smsPresent').textContent=Number(sp).toLocaleString('en-US');
+}
+function updateTraineeMgmtSummary(){
+  const bar=document.getElementById('traineeMgmtSummary');if(!bar)return;
+  const total=ptsTraineeRows.length,active=ptsTraineeRows.filter(r=>r.status==='active').length;
+  const tmsTotal=document.getElementById('tmsTotal'),tmsActive=document.getElementById('tmsActive');
+  if(tmsTotal)tmsTotal.textContent=total.toLocaleString('en-US');
+  if(tmsActive)tmsActive.textContent=active.toLocaleString('en-US');
+  // Update View All badge
+  const badge=document.getElementById('traineeViewAllBadge');
+  if(badge)badge.textContent=total.toLocaleString('en-US')+' enrolled';
+  // Per-device counts (async, light per_page=1 call)
+  const devices=(currentSettings.devices||[]).filter(d=>String(d.category||'staff')==='trainee');
+  bar.querySelectorAll('.tms-dev-box').forEach(el=>el.remove());
+  devices.forEach(d=>{
+    const box=document.createElement('div');
+    box.className='metric-box tms-dev-box';
+    box.id='tmsDev'+d.id;
+    box.innerHTML=`<div class="metric-val">—</div><div class="metric-lbl">${escapeHtml(d.name)}</div>`;
+    bar.appendChild(box);
+    apiJSON('/api/employees?person_type=trainee&device_id='+d.id+'&per_page=1').then(r=>{
+      const val=box.querySelector('.metric-val');if(val)val.textContent=Number(r.total||0).toLocaleString('en-US');
+    }).catch(()=>{});
+  });
+}
+function updateStaffMgmtSummary(){
+  const bar=document.getElementById('staffMgmtSummary');if(!bar)return;
+  const devices=(currentSettings.devices||[]).filter(d=>String(d.category||'staff')==='staff');
+  bar.querySelectorAll('.sms-dev-box').forEach(el=>el.remove());
+  devices.forEach(d=>{
+    const box=document.createElement('div');
+    box.className='metric-box sms-dev-box';
+    box.id='smsDev'+d.id;
+    box.innerHTML=`<div class="metric-val">—</div><div class="metric-lbl">${escapeHtml(d.name)}</div>`;
+    bar.appendChild(box);
+    apiJSON('/api/employees?person_type=staff&device_id='+d.id+'&per_page=1').then(r=>{
+      const val=box.querySelector('.metric-val');if(val)val.textContent=Number(r.total||0).toLocaleString('en-US');
+    }).catch(()=>{});
+  });
 }
 async function openConnStatusModal(){
   const modal=document.getElementById('connStatusModal');if(!modal)return;
@@ -1610,7 +1657,7 @@ async function saveAllPtsAttendance(markStatus=null){
 }
 async function loadPtsTrainees(){
   const body=document.getElementById('ptsTraineeTbody');if(body)body.innerHTML='<tr><td colspan="8">Loading trainees…</td></tr>';
-  try{const r=await apiJSON('/api/pts/trainees');ptsTraineeRows=r.items||[];renderPtsTrainees();}
+  try{const r=await apiJSON('/api/pts/trainees');ptsTraineeRows=r.items||[];renderPtsTrainees();updateTraineeMgmtSummary();}
   catch(e){if(body)body.innerHTML=`<tr><td colspan="7">${escapeHtml(englishMessage(e.message))}</td></tr>`;}
 }
 function downloadPtsTraineeTemplate(){window.location.href='/api/pts/templates/trainee-roster';}
@@ -1692,14 +1739,13 @@ function renderTraineeDeviceList(){
   if(!body)return;
   const rows=traineeDevAllEmps.filter(e=>!q||[e.name,e.badge_number,e.department,e.device_user_id].some(v=>String(v||'').toLowerCase().includes(q)));
   if(countEl)countEl.textContent=`${rows.length} employees`;
-  body.innerHTML=rows.length?rows.map((e,i)=>`<tr style="border-bottom:1px solid var(--border,#e2e8f0)">
+  body.innerHTML=rows.length?rows.map((e,i)=>`<tr style="border-bottom:1px solid var(--border,#e2e8f0);cursor:pointer" onclick="if(${Number(e.id)||0}>0)viewEmployee(${Number(e.id)||0})" title="Click to view employee details">
     <td style="padding:7px 10px;color:var(--text2)">${i+1}</td>
     <td style="padding:7px 10px;font-weight:700">${escapeHtml(e.badge_number||e.device_user_id||'—')}</td>
     <td style="padding:7px 10px"><strong>${escapeHtml(e.name||'—')}</strong></td>
     <td style="padding:7px 10px;color:var(--text2)">${escapeHtml(e.department||'Unassigned')}</td>
     <td style="padding:7px 10px;font-size:11px;color:var(--text2)">${escapeHtml(e._devName||'—')}</td>
-    <td style="padding:7px 10px"><button class="btn btn-outline btn-sm" data-eid="${Number(e.id)||0}" onclick="if(this.dataset.eid>0)viewEmployee(Number(this.dataset.eid))">View</button></td>
-  </tr>`).join(''):'<tr><td colspan="6" style="padding:18px;text-align:center;color:var(--text2)">No employees found.</td></tr>';
+  </tr>`).join(''):'<tr><td colspan="5" style="padding:18px;text-align:center;color:var(--text2)">No employees found.</td></tr>';
 }
 function filterTraineeDeviceList(){renderTraineeDeviceList();}
 
@@ -1736,14 +1782,13 @@ function renderStaffDeviceList(){
   if(!body)return;
   const rows=staffDevAllEmps.filter(e=>!q||[e.name,e.badge_number,e.department,e.device_user_id].some(v=>String(v||'').toLowerCase().includes(q)));
   if(countEl)countEl.textContent=`${rows.length} employees`;
-  body.innerHTML=rows.length?rows.map((e,i)=>`<tr style="border-bottom:1px solid var(--border,#e2e8f0)">
+  body.innerHTML=rows.length?rows.map((e,i)=>`<tr style="border-bottom:1px solid var(--border,#e2e8f0);cursor:pointer" onclick="if(${Number(e.id)||0}>0)viewEmployee(${Number(e.id)||0})" title="Click to view employee details">
     <td style="padding:7px 10px;color:var(--text2)">${i+1}</td>
     <td style="padding:7px 10px;font-weight:700">${escapeHtml(e.badge_number||e.device_user_id||'—')}</td>
     <td style="padding:7px 10px"><strong>${escapeHtml(e.name||'—')}</strong></td>
     <td style="padding:7px 10px;color:var(--text2)">${escapeHtml(e.department||'Unassigned')}</td>
     <td style="padding:7px 10px;font-size:11px;color:var(--text2)">${escapeHtml(e._devName||'—')}</td>
-    <td style="padding:7px 10px"><button class="btn btn-outline btn-sm" data-eid="${Number(e.id)||0}" onclick="if(this.dataset.eid>0)viewEmployee(Number(this.dataset.eid))">View</button></td>
-  </tr>`).join(''):'<tr><td colspan="6" style="padding:18px;text-align:center;color:var(--text2)">No employees found.</td></tr>';
+  </tr>`).join(''):'<tr><td colspan="5" style="padding:18px;text-align:center;color:var(--text2)">No employees found.</td></tr>';
 }
 function filterStaffDeviceList(){renderStaffDeviceList();}
 
