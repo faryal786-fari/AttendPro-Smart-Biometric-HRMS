@@ -1,4 +1,4 @@
-window.ATTENDPRO_BUILD = "2026-12-14-ab";
+window.ATTENDPRO_BUILD = "2026-12-14-ac";
 
 const apEnglishText = new Map([
  ['Could not load settings:','Could not load settings:'],['Could not save settings:','Could not save settings:'],
@@ -414,7 +414,7 @@ const TRAINEE_DONUT_SEGMENTS=[
 ];
 function dashboardDonutSVG(row,segments){
   const total=Number(row.total||0);
-  const cx=75,cy=75,outerR=55,innerR=37,labelR=72;
+  const cx=75,cy=75,outerR=58,innerR=38,labelR=75;
   const totalStr=total.toLocaleString('en-US');
   const fontSize=totalStr.length>5?'9':totalStr.length>3?'11':'14';
   if(!total)return `<svg viewBox="0 0 150 150" class="pts-donut-svg"><circle cx="${cx}" cy="${cy}" r="${outerR}" fill="#e8edf3"/><circle cx="${cx}" cy="${cy}" r="${innerR}" fill="white"/><text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="middle" font-size="13" font-weight="800" fill="#94a3b8">0</text></svg>`;
@@ -437,7 +437,7 @@ function dashboardDonutSVG(row,segments){
       paths+=`<path d="M${f(ox1)},${f(oy1)} A${outerR},${outerR} 0 ${largeArc},1 ${f(ox2)},${f(oy2)} L${f(ix1)},${f(iy1)} A${innerR},${innerR} 0 ${largeArc},0 ${f(ix2)},${f(iy2)} Z" fill="${color}"/>`;
       if(frac>=0.04){
         const lx=cx+labelR*Math.cos(midAngle),ly=cy+labelR*Math.sin(midAngle);
-        labelElems+=`<text x="${f(lx)}" y="${f(ly)}" text-anchor="middle" dominant-baseline="middle" font-size="8.5" font-weight="700" fill="${color}">${count.toLocaleString('en-US')}</text>`;
+        labelElems+=`<text x="${f(lx)}" y="${f(ly)}" text-anchor="middle" dominant-baseline="middle" font-size="9.5" font-weight="700" fill="${color}">${count.toLocaleString('en-US')}</text>`;
       }
       startAngle=endAngle;
     }
@@ -446,7 +446,8 @@ function dashboardDonutSVG(row,segments){
 }
 function renderDashboardDonutCards(containerId,groups,personType,groupKind,segments){
   const box=document.getElementById(containerId);if(!box)return;
-  const rows=Array.isArray(groups)?groups:[];
+  const JUNK=/^(TW|SDSD)$/i;
+  const rows=(Array.isArray(groups)?groups:[]).filter(x=>!JUNK.test(String(x[groupKind]||x.category||x.branch||x.course||x.rank||'').trim()));
   box.innerHTML=rows.length?rows.map(row=>{
     const label=row[groupKind]||row.course||'Unassigned';
     const legend=segments.filter(([key])=>Number(row[key])>0).map(([key,title,color])=>
@@ -456,21 +457,23 @@ function renderDashboardDonutCards(containerId,groups,personType,groupKind,segme
 }
 function renderRankStrength(containerId,groups){
   const box=document.getElementById(containerId);if(!box)return;
-  const rows=(groups||[]).slice().sort((a,b)=>(Number(b.total)||0)-(Number(a.total)||0));
+  const JUNK=/^(TW|SDSD)$/i;
+  const allRows=(groups||[]).slice().sort((a,b)=>(Number(b.total)||0)-(Number(a.total)||0));
+  const rows=allRows.filter(x=>!JUNK.test(String(x.category||x.rank||'').trim()));
   const max=Math.max(1,...rows.map(x=>Number(x.total)||0));
   box.innerHTML=rows.length?rows.map(x=>`<button type="button" class="pts-rank-row" data-person-type="staff" data-group-kind="category" data-group-value="${escapeHtml(x.category||x.rank||'Unassigned')}" onclick="openDashboardChartDetailsFromElement(this)"><span><strong>${escapeHtml(x.category||x.rank||'Unassigned')}</strong><small>${Number(x.total||0).toLocaleString('en-US')} staff</small></span><i><b style="width:${(Number(x.total)||0)/max*100}%"></b></i><em>${Number(x.total||0).toLocaleString('en-US')}</em></button>`).join(''):'<div class="access-help">No rank/category data is available.</div>';
   const dummyBtn=document.getElementById('cleanupDummyStaffBtn');
   if(dummyBtn){dummyBtn.style.display='none';}
   if(containerId==='staffRankStrength'&&currentUser?.role==='super_admin'){
     const KNOWN=/^(staff|trainee|general|asi|si|inspector|dsp|sp|ssp|sho|constable|hc|sergeant|officer|admin|instructor|clerk|driver|ct|pc|principal)$/i;
-    const EXPLICIT_JUNK=/^(TW|SDSD)$/i;
-    const dummies=rows.filter(x=>{const r=String(x.category||x.rank||'').trim();return EXPLICIT_JUNK.test(r)||(r.length>=2&&r.length<=8&&!KNOWN.test(r)&&Number(x.total||0)<=3);}).map(x=>x.category||x.rank);
+    const dummies=allRows.filter(x=>{const r=String(x.category||x.rank||'').trim();return JUNK.test(r)||(r.length>=2&&r.length<=8&&!KNOWN.test(r)&&Number(x.total||0)<=3);}).map(x=>x.category||x.rank);
     if(dummies.length){setTimeout(()=>cleanupDummyStaff(dummies,true),500);}
   }
 }
 function renderStaffStatement(containerId,groups){
   const body=document.getElementById(containerId);if(!body)return;
-  const rows=groups||[];
+  const JUNK=/^(TW|SDSD)$/i;
+  const rows=(groups||[]).filter(x=>!JUNK.test(String(x.category||'').trim()));
   body.innerHTML=rows.length?rows.map((x,i)=>`<tr class="vo-click-row" role="button" tabindex="0" data-person-type="staff" data-group-kind="category" data-group-value="${escapeHtml(x.category||'Unassigned')}" onclick="openDashboardChartDetailsFromElement(this)"><td>${i+1}</td><td><strong>${escapeHtml(x.category||'Unassigned')}</strong></td><td>${Number(x.total||0)}</td><td class="pts-positive">${Number(x.present||0)}</td><td class="pts-negative">${Number(x.absent||0)}</td><td>${Number(x.on_leave||0)}</td><td>${Number(x.duty_rest||0)}</td><td>${Number(x.osd||0)}</td><td>${Number(x.shift_duty||0)}</td><td>${Number(x.unknown||0)}</td></tr>`).join(''):'<tr><td colspan="10">No category attendance data is available.</td></tr>';
 }
 let staffDashboardSearchPage=1,staffDashboardToolbarShift="";
@@ -1433,6 +1436,10 @@ function setPtsDashboardMode(mode){
   const t=document.getElementById('ptsModeTrainee'),s=document.getElementById('ptsModeStaff');
   if(t){t.classList.toggle('active',trainee);t.setAttribute('aria-selected',String(trainee));}
   if(s){s.classList.toggle('active',!trainee);s.setAttribute('aria-selected',String(!trainee));}
+  // Show only the relevant summary card
+  const staffCard=document.getElementById('staffSummaryCard'),traineeCard=document.getElementById('traineeSummaryCard');
+  if(staffCard)staffCard.style.display=trainee?'none':'block';
+  if(traineeCard)traineeCard.style.display=trainee?'block':'none';
   // Re-render from this tab's own data store
   renderDashForMode();
   // Device strip shows only this category's devices

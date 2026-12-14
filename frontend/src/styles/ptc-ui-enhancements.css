@@ -396,7 +396,7 @@ body.ap-ui-portal-active .ap-ui-back-row {
 }
 .pts-donut-svg-ring:hover { transform: scale(1.04); box-shadow: 0 8px 20px rgba(23, 58, 88, .18); }
 .pts-donut-svg-ring:focus-visible { outline: 3px solid #38a6d9; outline-offset: 4px; border-radius: 50%; }
-.pts-donut-svg { display: block; overflow: visible; width: 130px; height: 130px; }
+.pts-donut-svg { display: block; overflow: visible; width: 150px; height: 150px; }
 /* Legacy ring kept for compat but no longer rendered */
 .pts-donut-ring { display: none; }
 /* Legend as horizontal chips */
