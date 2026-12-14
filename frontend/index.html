@@ -787,6 +787,7 @@
 </div>
 <div id="screen-pts-trainee-leave" class="screen pts-record-screen" data-record-type="leave" data-person-type="trainee">
   <div class="page-hdr"><div><div class="page-title">Trainee Leave Management</div><div class="page-sub">Manage approved and pending trainee leave periods.</div></div><div class="access-actions"><button class="btn btn-outline" onclick="downloadPtsRecordTemplate('leave')">↓ Download Template</button><button data-permission="attendance_edit" class="btn btn-outline" onclick="document.getElementById('ptsTraineeLeaveImportInput').click()">↑ Import Excel</button><button data-permission="attendance_edit" class="btn btn-primary" onclick="openPtsRecordModal('leave','trainee')">＋ Add Leave</button><input id="ptsTraineeLeaveImportInput" type="file" accept=".xlsx,.csv" hidden onchange="importPtsRecords(this,'leave','trainee')"></div></div>
+  <div id="traineeLeaveDevTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Employee ID</th><th>Name</th><th>Course / Platoon</th><th>Leave Type</th><th>Start</th><th>End</th><th>Status</th><th>Actions</th></tr></thead><tbody id="ptsTraineeLeaveTbody"><tr><td colspan="8">Loading records…</td></tr></tbody></table></div></div>
 </div>
 <div id="screen-pts-trainee-osd" class="screen pts-record-screen" data-record-type="osd" data-person-type="trainee">
@@ -799,6 +800,7 @@
 </div>
 <div id="screen-pts-staff-leave" class="screen pts-record-screen" data-record-type="leave" data-person-type="staff">
   <div class="page-hdr"><div><div class="page-title">Staff Leave</div><div class="page-sub">Manage leave records for Police Training College Lahore staff.</div></div><div class="access-actions"><button class="btn btn-outline" onclick="downloadPtsRecordTemplate('leave')">↓ Download Template</button><button data-permission="attendance_edit" class="btn btn-outline" onclick="document.getElementById('ptsStaffLeaveImportInput').click()">↑ Import Excel</button><button data-permission="attendance_edit" class="btn btn-primary" onclick="openPtsRecordModal('leave','staff')">＋ Add Staff Leave</button><input id="ptsStaffLeaveImportInput" type="file" accept=".xlsx,.csv" hidden onchange="importPtsRecords(this,'leave','staff')"></div></div>
+  <div id="staffLeaveDevTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Employee ID</th><th>Name</th><th>Category / Branch</th><th>Leave Type</th><th>Start</th><th>End</th><th>Status</th><th>Actions</th></tr></thead><tbody id="ptsStaffLeaveTbody"><tr><td colspan="8">Loading records…</td></tr></tbody></table></div></div>
 </div>
 <div id="screen-pts-staff-osd" class="screen pts-record-screen" data-record-type="osd" data-person-type="staff">
@@ -815,10 +817,12 @@
 </div>
 <div id="screen-pts-duty-rest" class="screen pts-record-screen" data-record-type="duty_rest" data-person-type="staff">
   <div class="page-hdr"><div><div class="page-title">Staff Duty Rest</div><div class="page-sub">Manage staff duty-rest periods and authorization status.</div></div><button data-permission="attendance_edit" class="btn btn-primary" onclick="openPtsRecordModal('duty_rest','staff')">＋ Add Duty Rest</button></div>
+  <div id="staffDutyRestDevTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Employee ID</th><th>Name</th><th>Category / Branch</th><th>Start</th><th>End</th><th>Reason</th><th>Status</th><th>Actions</th></tr></thead><tbody id="ptsDutyRestTbody"><tr><td colspan="8">Loading records…</td></tr></tbody></table></div></div>
 </div>
 <div id="screen-pts-trainee-duty-rest" class="screen pts-record-screen" data-record-type="duty_rest" data-person-type="trainee">
   <div class="page-hdr"><div><div class="page-title">Trainee Duty Rest</div><div class="page-sub">Manage trainee duty-rest periods and authorization status.</div></div><button data-permission="attendance_edit" class="btn btn-primary" onclick="openPtsRecordModal('duty_rest','trainee')">＋ Add Duty Rest</button></div>
+  <div id="traineeDutyRestDevTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Employee ID</th><th>Name</th><th>Course / Platoon</th><th>Start</th><th>End</th><th>Reason</th><th>Status</th><th>Actions</th></tr></thead><tbody id="ptsTraineeDutyRestTbody"><tr><td colspan="8">Loading records…</td></tr></tbody></table></div></div>
 </div>
 
@@ -964,6 +968,7 @@
 <div id="screen-discrepancies" class="screen">
   <div class="page-hdr"><div class="page-title" id="discPageTitle">Discrepancies</div>
    <div class="page-sub">Review incomplete punches and manually confirmed biometric setup issues. No automatic leave changes.</div></div>
+  <div id="discDevTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
   <div class="kpi-grid discrepancy-kpis">
     <div class="kpi-card kpi-blue"><div class="kpi-label">Total Issues</div><div class="kpi-value" id="discTotal">—</div></div>
     <div class="kpi-card kpi-amber"><div class="kpi-label">Needs Review</div><div class="kpi-value" id="discOpen">—</div></div>
@@ -1150,6 +1155,7 @@
     <div><strong id="voReportBannerTitle">Trainee Morning Attendance Report</strong><small>Reports reload automatically upon changing filters. Active filters are preserved in Excel exports and Print/PDF views.</small></div>
     <span class="vo-auto-pill">✓ Auto Load</span>
   </div>
+  <div id="reportDevTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px"></div>
   <div class="card vo-report-filter-card">
     <div class="vo-report-filter-grid">
       <label>Report Type<select class="f-input" id="voReportType" onchange="loadViewOnlyReport(true)">

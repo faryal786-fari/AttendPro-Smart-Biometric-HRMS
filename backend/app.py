@@ -2548,7 +2548,7 @@ def apply_auto_biometric_exceptions(work_date=None, employee_id=None):
 
 @app.get('/api/discrepancies')
 @redis_cached_endpoint('discrepancies')
-def list_discrepancies(request: Request, from_date:str='', to_date:str='', state:str='open', issue:str='', search:str='',person_type:str='',page:int=1,per_page:int=50):
+def list_discrepancies(request: Request, from_date:str='', to_date:str='', state:str='open', issue:str='', search:str='',person_type:str='',device_id:Optional[int]=None,page:int=1,per_page:int=50):
     require_roles(request,'view_only','supervisor','super_admin')
     with connection() as db:
         # Default to the newest imported report, not server's calendar date.
@@ -2562,6 +2562,12 @@ def list_discrepancies(request: Request, from_date:str='', to_date:str='', state
         if person_type and person_type not in ('staff','trainee'):raise HTTPException(400,'Invalid person_type filter')
         where=['d.work_date BETWEEN ? AND ?'];args=[l.isoformat(),r.isoformat()]
         if person_type:where.append('e.person_type=?');args.append(person_type)
+        if device_id:
+            _,srcs=_device_sources(db,device_id)
+            if srcs:
+                ph=','.join('?'*len(srcs))
+                where.append(f'EXISTS(SELECT 1 FROM punches px WHERE px.employee_id=e.id AND px.source IN ({ph}))')
+                args.extend(srcs)
         if search:
             where.append('(e.name LIKE ? OR e.badge_number LIKE ? OR e.device_user_id LIKE ?)')
             args.extend([f'%{search.strip()}%']*3)
