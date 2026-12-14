@@ -2746,7 +2746,7 @@ async def update_employee_profile(employee_id:int,request:Request):
 
 @app.get('/api/employees')
 @redis_cached_endpoint('employees')
-def employees(request:Request,search:str='',department:str='',person_type:str='',page:int=1,per_page:int=30):
+def employees(request:Request,search:str='',department:str='',person_type:str='',device_id:Optional[int]=None,page:int=1,per_page:int=30):
  require_roles(request,'view_only','supervisor','super_admin')
  with connection() as db:
   page,per_page=safe_pagination(page,per_page)
@@ -2754,6 +2754,12 @@ def employees(request:Request,search:str='',department:str='',person_type:str=''
   if search:wh.append('(name LIKE ? OR badge_number LIKE ? OR device_user_id LIKE ?)');args.extend([f'%{search}%']*3)
   if department and department!='all':wh.append('department=?');args.append(department)
   if person_type in ('trainee','staff'):wh.append('person_type=?');args.append(person_type)
+  if device_id:
+   _,srcs=_device_sources(db,device_id)
+   if srcs:
+    ph=','.join('?'*len(srcs))
+    wh.append(f'EXISTS(SELECT 1 FROM punches p WHERE p.employee_id=employees.id AND p.source IN ({ph}))')
+    args.extend(srcs)
   where=' WHERE '+' AND '.join(wh)
   n=db.execute('SELECT COUNT(*) FROM employees'+where,args).fetchone()[0]
   out=rows_as_dict(db.execute('SELECT * FROM employees'+where+' ORDER BY name LIMIT ? OFFSET ?',args+[per_page,(page-1)*per_page]).fetchall())

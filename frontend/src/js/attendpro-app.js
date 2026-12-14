@@ -1,4 +1,4 @@
-window.ATTENDPRO_BUILD = "2026-12-14-v";
+window.ATTENDPRO_BUILD = "2026-12-14-w";
 
 const apEnglishText = new Map([
  ['Could not load settings:','Could not load settings:'],['Could not save settings:','Could not save settings:'],
@@ -1598,16 +1598,11 @@ async function loadTraineeDeviceEmployees(deviceId,btnEl){
   const body=document.getElementById('traineeDevListBody');
   if(body)body.innerHTML='<tr><td colspan="6" style="padding:14px;text-align:center">Loading…</td></tr>';
   try{
-    const q=new URLSearchParams({limit:'500'});if(deviceId)q.set('device_id',String(deviceId));
-    const data=await apiJSON('/api/device-punches?'+q.toString());
-    const allDevices=data.devices||[];
-    // Build combined emp list from employee_summary across relevant devices
-    const empRows=data.employee_summary||[];
-    traineeDevAllEmps=empRows.map(e=>{
-      const dev=deviceId?allDevices.find(d=>d.id===deviceId):null;
-      return{...e,name:e.emp_name||e.name||'Unknown',badge_number:e.badge_number||'—',department:e.department||'—',_devName:dev?.name||'Device '+deviceId||'All Devices'};
-    });
-    if(title)title.textContent=deviceId?(devices.find(d=>d.id===deviceId)?.name||'Device '+deviceId)+' — Trainees':'All Trainee Devices';
+    const params={person_type:'trainee'};if(deviceId)params.device_id=String(deviceId);
+    const items=await fetchAllPages('/api/employees',params);
+    const devName=deviceId?(devices.find(d=>d.id===deviceId)?.name||'Device '+deviceId):'All Devices';
+    traineeDevAllEmps=items.map(e=>({...e,_devName:devName}));
+    if(title)title.textContent=devName+(deviceId?' — Trainees':' Trainees');
     renderTraineeDeviceList();
   }catch(e){if(body)body.innerHTML=`<tr><td colspan="6" style="padding:14px;text-align:center;color:#ef4444">Failed to load: ${escapeHtml(e.message)}</td></tr>`;}
 }
@@ -1621,10 +1616,10 @@ function renderTraineeDeviceList(){
   if(countEl)countEl.textContent=`${rows.length} employees`;
   body.innerHTML=rows.length?rows.map((e,i)=>`<tr style="border-bottom:1px solid var(--border,#e2e8f0)">
     <td style="padding:7px 10px;color:var(--text2)">${i+1}</td>
-    <td style="padding:7px 10px;font-weight:700">${escapeHtml(e.badge_number||'—')}</td>
+    <td style="padding:7px 10px;font-weight:700">${escapeHtml(e.badge_number||e.device_user_id||'—')}</td>
     <td style="padding:7px 10px"><strong>${escapeHtml(e.name||'—')}</strong></td>
-    <td style="padding:7px 10px;color:var(--text2)">${escapeHtml(e.department||'—')}</td>
-    <td style="padding:7px 10px;font-size:11px;color:var(--text2)">${escapeHtml(e._devName||'—')}<br><span style="font-size:10px;color:var(--text3)">${(e.total_punches||0)} punches</span></td>
+    <td style="padding:7px 10px;color:var(--text2)">${escapeHtml(e.department||'Unassigned')}</td>
+    <td style="padding:7px 10px;font-size:11px;color:var(--text2)">${escapeHtml(e._devName||'—')}</td>
     <td style="padding:7px 10px"><button class="btn btn-outline btn-sm" data-eid="${Number(e.id)||0}" onclick="if(this.dataset.eid>0)viewEmployee(Number(this.dataset.eid))">View</button></td>
   </tr>`).join(''):'<tr><td colspan="6" style="padding:18px;text-align:center;color:var(--text2)">No employees found.</td></tr>';
 }
@@ -1647,15 +1642,11 @@ async function loadStaffDeviceEmployees(deviceId,btnEl){
   const title=document.getElementById('staffDevListTitle');
   if(body)body.innerHTML='<tr><td colspan="6" style="padding:14px;text-align:center">Loading…</td></tr>';
   try{
-    const q=new URLSearchParams({limit:'500'});if(deviceId)q.set('device_id',String(deviceId));
-    const data=await apiJSON('/api/device-punches?'+q.toString());
-    const allDevices=data.devices||[];
-    const empRows=data.employee_summary||[];
-    staffDevAllEmps=empRows.map(e=>{
-      const dev=deviceId?allDevices.find(d=>d.id===deviceId):null;
-      return{...e,name:e.emp_name||e.name||'Unknown',badge_number:e.badge_number||'—',department:e.department||'—',_devName:dev?.name||'Device '+deviceId||'All Devices'};
-    });
-    if(title)title.textContent=deviceId?(devices.find(d=>d.id===deviceId)?.name||'Device '+deviceId)+' — Staff':'All Staff Devices';
+    const params={person_type:'staff'};if(deviceId)params.device_id=String(deviceId);
+    const items=await fetchAllPages('/api/employees',params);
+    const devName=deviceId?(devices.find(d=>d.id===deviceId)?.name||'Device '+deviceId):'All Devices';
+    staffDevAllEmps=items.map(e=>({...e,_devName:devName}));
+    if(title)title.textContent=devName+(deviceId?' — Staff':' Staff');
     renderStaffDeviceList();
   }catch(e){if(body)body.innerHTML=`<tr><td colspan="6" style="padding:14px;text-align:center;color:#ef4444">Failed to load: ${escapeHtml(e.message)}</td></tr>`;}
 }
@@ -1669,10 +1660,10 @@ function renderStaffDeviceList(){
   if(countEl)countEl.textContent=`${rows.length} employees`;
   body.innerHTML=rows.length?rows.map((e,i)=>`<tr style="border-bottom:1px solid var(--border,#e2e8f0)">
     <td style="padding:7px 10px;color:var(--text2)">${i+1}</td>
-    <td style="padding:7px 10px;font-weight:700">${escapeHtml(e.badge_number||'—')}</td>
+    <td style="padding:7px 10px;font-weight:700">${escapeHtml(e.badge_number||e.device_user_id||'—')}</td>
     <td style="padding:7px 10px"><strong>${escapeHtml(e.name||'—')}</strong></td>
-    <td style="padding:7px 10px;color:var(--text2)">${escapeHtml(e.department||'—')}</td>
-    <td style="padding:7px 10px;font-size:11px;color:var(--text2)">${escapeHtml(e._devName||'—')}<br><span style="font-size:10px;color:var(--text3)">${(e.total_punches||0)} punches</span></td>
+    <td style="padding:7px 10px;color:var(--text2)">${escapeHtml(e.department||'Unassigned')}</td>
+    <td style="padding:7px 10px;font-size:11px;color:var(--text2)">${escapeHtml(e._devName||'—')}</td>
     <td style="padding:7px 10px"><button class="btn btn-outline btn-sm" data-eid="${Number(e.id)||0}" onclick="if(this.dataset.eid>0)viewEmployee(Number(this.dataset.eid))">View</button></td>
   </tr>`).join(''):'<tr><td colspan="6" style="padding:18px;text-align:center;color:var(--text2)">No employees found.</td></tr>';
 }
