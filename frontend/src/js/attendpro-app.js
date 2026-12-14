@@ -1,4 +1,4 @@
-window.ATTENDPRO_BUILD = "2026-12-14-z";
+window.ATTENDPRO_BUILD = "2026-12-14-aa";
 
 const apEnglishText = new Map([
  ['Could not load settings:','Could not load settings:'],['Could not save settings:','Could not save settings:'],
@@ -412,12 +412,37 @@ const TRAINEE_DONUT_SEGMENTS=[
   ['present','Present','#10b981'],['absent','Absent','#ef4444'],['leave','Leave','#0ea5e9'],
   ['osd','OSD','#7c3aed'],['medical_rest','Medical Rest','#f59e0b'],['long_weekend','Long Weekend','#64748b'],['not_marked','Not Marked','#cbd5e1']
 ];
-function dashboardDonutGradient(row,segments){
-  const total=Math.max(0,Number(row.total)||0);if(!total)return 'conic-gradient(#e8edf3 0 100%)';
-  let offset=0;const stops=[];
-  for(const [key,label,color] of segments){const count=Math.max(0,Number(row[key])||0);if(!count)continue;const start=offset/total*100;offset+=count;const end=Math.min(100,offset/total*100);stops.push(`${color} ${start}% ${end}%`);}
-  if(offset<total)stops.push(`#e8edf3 ${offset/total*100}% 100%`);
-  return `conic-gradient(${stops.join(',')})`;
+function dashboardDonutSVG(row,segments){
+  const total=Number(row.total||0);
+  const cx=75,cy=75,outerR=55,innerR=37,labelR=72;
+  const totalStr=total.toLocaleString('en-US');
+  const fontSize=totalStr.length>5?'9':totalStr.length>3?'11':'14';
+  if(!total)return `<svg viewBox="0 0 150 150" class="pts-donut-svg"><circle cx="${cx}" cy="${cy}" r="${outerR}" fill="#e8edf3"/><circle cx="${cx}" cy="${cy}" r="${innerR}" fill="white"/><text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="middle" font-size="13" font-weight="800" fill="#94a3b8">0</text></svg>`;
+  const activeSegs=segments.filter(([key])=>Number(row[key])>0);
+  let paths='',labelElems='';
+  if(activeSegs.length===1){
+    const[,, color]=activeSegs[0];
+    paths=`<circle cx="${cx}" cy="${cy}" r="${outerR}" fill="${color}"/>`;
+  }else{
+    let startAngle=-Math.PI/2;
+    for(const[key,,color]of activeSegs){
+      const count=Number(row[key]),frac=count/total;
+      const angle=frac*2*Math.PI,endAngle=startAngle+angle,midAngle=startAngle+angle/2;
+      const largeArc=angle>Math.PI?1:0;
+      const f=n=>n.toFixed(2);
+      const ox1=cx+outerR*Math.cos(startAngle),oy1=cy+outerR*Math.sin(startAngle);
+      const ox2=cx+outerR*Math.cos(endAngle),oy2=cy+outerR*Math.sin(endAngle);
+      const ix1=cx+innerR*Math.cos(endAngle),iy1=cy+innerR*Math.sin(endAngle);
+      const ix2=cx+innerR*Math.cos(startAngle),iy2=cy+innerR*Math.sin(startAngle);
+      paths+=`<path d="M${f(ox1)},${f(oy1)} A${outerR},${outerR} 0 ${largeArc},1 ${f(ox2)},${f(oy2)} L${f(ix1)},${f(iy1)} A${innerR},${innerR} 0 ${largeArc},0 ${f(ix2)},${f(iy2)} Z" fill="${color}"/>`;
+      if(frac>=0.04){
+        const lx=cx+labelR*Math.cos(midAngle),ly=cy+labelR*Math.sin(midAngle);
+        labelElems+=`<text x="${f(lx)}" y="${f(ly)}" text-anchor="middle" dominant-baseline="middle" font-size="8.5" font-weight="700" fill="${color}">${count.toLocaleString('en-US')}</text>`;
+      }
+      startAngle=endAngle;
+    }
+  }
+  return `<svg viewBox="0 0 150 150" class="pts-donut-svg"><circle cx="${cx}" cy="${cy}" r="${outerR}" fill="#e8edf3"/>${paths}<circle cx="${cx}" cy="${cy}" r="${innerR}" fill="white"/><text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="middle" font-size="${fontSize}" font-weight="800" fill="#15283d">${totalStr}</text>${labelElems}</svg>`;
 }
 function renderDashboardDonutCards(containerId,groups,personType,groupKind,segments){
   const box=document.getElementById(containerId);if(!box)return;
@@ -426,8 +451,7 @@ function renderDashboardDonutCards(containerId,groups,personType,groupKind,segme
     const label=row[groupKind]||row.course||'Unassigned';
     const legend=segments.filter(([key])=>Number(row[key])>0).map(([key,title,color])=>
       `<button type="button" class="pts-donut-legend-item" data-person-type="${personType}" data-group-kind="${groupKind}" data-group-value="${escapeHtml(label)}" data-status="${key}" onclick="openDashboardChartDetailsFromElement(this)"><span class="pts-donut-dot" style="background:${color}"></span><span>${title}</span><strong>${Number(row[key]).toLocaleString('en-US')}</strong></button>`).join('');
-    const tipLines=segments.filter(([key])=>Number(row[key])>0).map(([key,title,color])=>`<span class="pts-tip-row"><span class="pts-tip-dot" style="background:${color}"></span><span>${title}</span><b>${Number(row[key]).toLocaleString('en-US')}</b></span>`).join('');
-    return `<article class="pts-donut-card"><div class="pts-donut-card-title">${escapeHtml(label)}</div><div class="pts-donut-card-body"><div class="pts-donut-ring" role="button" tabindex="0" aria-label="View ${escapeHtml(label)} attendance details" data-person-type="${personType}" data-group-kind="${groupKind}" data-group-value="${escapeHtml(label)}" onclick="openDashboardChartDetailsFromElement(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardChartDetailsFromElement(this)}" style="background:${dashboardDonutGradient(row,segments)}"><span>${Number(row.total||0).toLocaleString('en-US')}</span><div class="pts-donut-tip">${tipLines||'No data'}</div></div><div class="pts-donut-legend">${legend||'<span class="access-help">No attendance statuses recorded.</span>'}</div></div></article>`;
+    return `<article class="pts-donut-card"><div class="pts-donut-card-title">${escapeHtml(label)}</div><div class="pts-donut-card-body"><div class="pts-donut-svg-ring" role="button" tabindex="0" aria-label="View ${escapeHtml(label)} attendance details" data-person-type="${personType}" data-group-kind="${groupKind}" data-group-value="${escapeHtml(label)}" onclick="openDashboardChartDetailsFromElement(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardChartDetailsFromElement(this)}">${dashboardDonutSVG(row,segments)}</div><div class="pts-donut-legend">${legend||'<span class="access-help">No data</span>'}</div></div></article>`;
   }).join(''):'<div class="access-help">No records are available for this selection.</div>';
 }
 function renderRankStrength(containerId,groups){
@@ -439,7 +463,8 @@ function renderRankStrength(containerId,groups){
   if(dummyBtn){dummyBtn.style.display='none';}
   if(containerId==='staffRankStrength'&&currentUser?.role==='super_admin'){
     const KNOWN=/^(staff|trainee|general|asi|si|inspector|dsp|sp|ssp|sho|constable|hc|sergeant|officer|admin|instructor|clerk|driver|ct|pc|principal)$/i;
-    const dummies=rows.filter(x=>{const r=String(x.category||x.rank||'').trim();return r.length>=2&&r.length<=8&&!KNOWN.test(r)&&Number(x.total||0)<=3;}).map(x=>x.category||x.rank);
+    const EXPLICIT_JUNK=/^(TW|SDSD)$/i;
+    const dummies=rows.filter(x=>{const r=String(x.category||x.rank||'').trim();return EXPLICIT_JUNK.test(r)||(r.length>=2&&r.length<=8&&!KNOWN.test(r)&&Number(x.total||0)<=3);}).map(x=>x.category||x.rank);
     if(dummies.length){setTimeout(()=>cleanupDummyStaff(dummies,true),500);}
   }
 }
