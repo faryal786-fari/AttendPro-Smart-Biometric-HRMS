@@ -1,6 +1,6 @@
 """ZKTeco Attendance Hub — local-first FastAPI service. No cloud services required."""
 from __future__ import annotations
-import asyncio, csv, io, json, os, re, secrets, sqlite3, threading, hashlib, time, unicodedata, hmac, functools, inspect
+import asyncio, csv, io, json, os, re, secrets, sqlite3, threading, hashlib, time, unicodedata, hmac, functools, inspect, socket
 from contextlib import asynccontextmanager,contextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -881,9 +881,51 @@ def refresh_redis_snapshot():
     return result
 
 
+def _tcp_ping(ip:str,port:int,timeout:float=3.0)->bool:
+    """Return True if device TCP port is open (device is reachable on the network)."""
+    try:
+        with socket.create_connection((ip,port),timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+async def auto_ping_devices():
+    """Ping all configured devices and update their online/offline status."""
+    try:
+        with connection() as db:
+            devs=db.execute(
+                "SELECT id,name,device_ip,device_port,adms_sn,status,last_sync FROM devices WHERE device_ip!='' AND device_ip IS NOT NULL"
+            ).fetchall()
+        for d in devs:
+            ip=str(d['device_ip']).strip()
+            if not ip:continue
+            port=int(d['device_port'] or 4370)
+            reachable=await asyncio.get_event_loop().run_in_executor(None,_tcp_ping,ip,port)
+            with connection() as db:
+                if reachable:
+                    # Mark online; preserve last_sync timestamp
+                    db.execute("UPDATE devices SET status='online',last_error=NULL WHERE id=? AND status!='online'",(d['id'],))
+                else:
+                    # Only mark offline if no recent ADMS push (>10 min since last sync)
+                    last=d['last_sync'] or ''
+                    stale=True
+                    if last:
+                        try:
+                            from datetime import datetime,timezone
+                            ls=datetime.fromisoformat(last.replace('Z',''))
+                            diff=(datetime.now()-ls).total_seconds()
+                            stale=diff>600
+                        except Exception:stale=True
+                    if stale and d['status']=='online':
+                        db.execute("UPDATE devices SET status='offline' WHERE id=?",(d['id'],))
+        print(f'[Device ping] {len(devs)} devices checked.')
+    except Exception as e:
+        print('Device ping error:',str(e)[:200])
+
 async def auto_poll():
     last_folder_check=0
     last_cloud_check=0
+    last_device_ping=0
     while True:
         await asyncio.sleep(5)
         if os.environ.get('APP_WATCH_FOLDER') and time.monotonic()-last_folder_check>25:
@@ -910,6 +952,10 @@ async def auto_poll():
             try:await asyncio.to_thread(flush_pending_source_upload)
             except Exception as e:print('Supabase source upload pending:',str(e)[:250])
         # Automatic MDB reads are handled by the hourly scheduler below.
+        # Ping all devices every 5 minutes to keep status current
+        if time.monotonic()-last_device_ping>=300:
+            last_device_ping=time.monotonic()
+            await auto_ping_devices()
 
 @asynccontextmanager
 async def lifespan(app):
@@ -925,6 +971,8 @@ async def lifespan(app):
    result=await asyncio.to_thread(refresh_redis_snapshot)
    if not result.get('success'):print('Redis initial cache warning:',result.get('reason','unknown error'))
   except Exception as e:print('Redis initial cache warning:',str(e)[:250])
+ # Ping all devices on startup so status shows immediately when server comes online
+ asyncio.create_task(auto_ping_devices())
  worker=asyncio.create_task(auto_poll())
  scheduler_worker=asyncio.create_task(hourly_scheduler_loop()) if HOURLY_SCHEDULER_ENABLED else None
  try:yield
