@@ -480,6 +480,50 @@ body.ap-ui-portal-active .ap-ui-back-row {
 #dashboardChartDetailModal .modal-body { max-height: min(72vh, 760px); overflow: auto; }
 #dashboardChartDetailModal table { min-width: 760px; }
 
+/* ── Donut hover tooltip ── */
+.pts-donut-tip {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 10px);
+  transform: translateX(-50%);
+  z-index: 200;
+  min-width: 155px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: #182d42;
+  color: #d8e8f4;
+  font: 500 11px/1.4 Inter, Arial, sans-serif;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .15s ease, visibility .15s ease;
+  box-shadow: 0 6px 20px rgba(0,0,0,.30);
+  white-space: nowrap;
+}
+.pts-donut-tip::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 6px solid transparent;
+  border-bottom-color: #182d42;
+}
+.pts-donut-ring:hover .pts-donut-tip,
+.pts-donut-ring:focus-visible .pts-donut-tip {
+  opacity: 1;
+  visibility: visible;
+}
+.pts-tip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+.pts-tip-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.pts-tip-row span:not(.pts-tip-dot) { flex: 1; }
+.pts-tip-row b { font-size: 12px; font-weight: 700; color: #fff; }
+
 @media (max-width: 1100px) {
   .pts-donut-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pts-donut-card-body { flex-direction: column; }

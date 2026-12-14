@@ -1,4 +1,4 @@
-window.ATTENDPRO_BUILD = "2026-12-14-y";
+window.ATTENDPRO_BUILD = "2026-12-14-z";
 
 const apEnglishText = new Map([
  ['Could not load settings:','Could not load settings:'],['Could not save settings:','Could not save settings:'],
@@ -426,7 +426,8 @@ function renderDashboardDonutCards(containerId,groups,personType,groupKind,segme
     const label=row[groupKind]||row.course||'Unassigned';
     const legend=segments.filter(([key])=>Number(row[key])>0).map(([key,title,color])=>
       `<button type="button" class="pts-donut-legend-item" data-person-type="${personType}" data-group-kind="${groupKind}" data-group-value="${escapeHtml(label)}" data-status="${key}" onclick="openDashboardChartDetailsFromElement(this)"><span class="pts-donut-dot" style="background:${color}"></span><span>${title}</span><strong>${Number(row[key]).toLocaleString('en-US')}</strong></button>`).join('');
-    return `<article class="pts-donut-card"><div class="pts-donut-card-title">${escapeHtml(label)}</div><div class="pts-donut-card-body"><div class="pts-donut-ring" role="button" tabindex="0" aria-label="View ${escapeHtml(label)} attendance details" data-person-type="${personType}" data-group-kind="${groupKind}" data-group-value="${escapeHtml(label)}" onclick="openDashboardChartDetailsFromElement(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardChartDetailsFromElement(this)}" style="background:${dashboardDonutGradient(row,segments)}"><span>${Number(row.total||0).toLocaleString('en-US')}</span></div><div class="pts-donut-legend">${legend||'<span class="access-help">No attendance statuses recorded.</span>'}</div></div></article>`;
+    const tipLines=segments.filter(([key])=>Number(row[key])>0).map(([key,title,color])=>`<span class="pts-tip-row"><span class="pts-tip-dot" style="background:${color}"></span><span>${title}</span><b>${Number(row[key]).toLocaleString('en-US')}</b></span>`).join('');
+    return `<article class="pts-donut-card"><div class="pts-donut-card-title">${escapeHtml(label)}</div><div class="pts-donut-card-body"><div class="pts-donut-ring" role="button" tabindex="0" aria-label="View ${escapeHtml(label)} attendance details" data-person-type="${personType}" data-group-kind="${groupKind}" data-group-value="${escapeHtml(label)}" onclick="openDashboardChartDetailsFromElement(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardChartDetailsFromElement(this)}" style="background:${dashboardDonutGradient(row,segments)}"><span>${Number(row.total||0).toLocaleString('en-US')}</span><div class="pts-donut-tip">${tipLines||'No data'}</div></div><div class="pts-donut-legend">${legend||'<span class="access-help">No attendance statuses recorded.</span>'}</div></div></article>`;
   }).join(''):'<div class="access-help">No records are available for this selection.</div>';
 }
 function renderRankStrength(containerId,groups){
@@ -1440,7 +1441,9 @@ async function loadPtsDashboard(){
     currentPtsDashboardData=data;
     const m=data.metrics||{};
     const cleanupButton=document.getElementById('ptsRemoveDummyCourseButton');
-    if(cleanupButton)cleanupButton.style.display=(currentUser?.role==='super_admin'&&Number(data.demo_course_count||0)>0)?'inline-flex':'none';
+    const hasDemoCount=Number(data.demo_course_count||0)>0;
+    if(cleanupButton)cleanupButton.style.display=(currentUser?.role==='super_admin'&&hasDemoCount)?'inline-flex':'none';
+    if(currentUser?.role==='super_admin'&&hasDemoCount)apiJSON('/api/pts/admin/remove-demo-course',{method:'POST'}).catch(()=>{});
     const values={ptsKpiTotal:m.total_enrolled??0,ptsKpiPresent:m.present??0,ptsKpiAbsent:m.absent??0,ptsKpiLeave:m.leave??0,ptsKpiLongWeekend:m.long_weekend??0,ptsKpiOsd:m.osd??0,ptsKpiMedicalRest:m.medical_rest??0,ptsKpiRepatriate:m.repatriate??0};
     Object.entries(values).forEach(([id,value])=>{const el=document.getElementById(id);if(el)el.textContent=Number(value).toLocaleString('en-US');});
     const nmEl=document.getElementById('ptsKpiNotMarked');if(nmEl)nmEl.textContent=Number(data.status_distribution?.not_marked??0).toLocaleString('en-US');
@@ -1567,14 +1570,15 @@ async function savePtsAttendanceRow(traineeId){
   try{await apiJSON('/api/pts/attendance',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});notify('Trainee attendance saved.','success');await loadPtsDashboard();}
   catch(e){notify('Could not save attendance: '+e.message,'error');}
 }
-async function saveAllPtsAttendance(markAllPresent=false){
+async function saveAllPtsAttendance(markStatus=null){
   if(!roleAllowed('attendance_edit')){notify('Supervisor or Super Admin permission is required.','error');return;}
   const rows=[...document.querySelectorAll('#ptsAttendanceTbody tr[data-pts-attendance-row]')];
   if(!rows.length){notify('Load the trainee roster first.','error');return;}
   const date=document.getElementById('ptsAttendanceDate').value||today(),shift=document.getElementById('ptsAttendanceShift').value||'Morning';
-  if(markAllPresent&&!await appConfirm(`Mark ALL ${rows.length} active trainees Present for ${date} (${shift})? This replaces any previously selected status for these rows.`))return;
+  const statusLabel=markStatus==='present'?'Present':markStatus==='absent'?'Absent':null;
+  if(statusLabel&&!await appConfirm(`Mark ALL ${rows.length} active trainees ${statusLabel} for ${date} (${shift})? This replaces any previously selected status for these rows.`))return;
   const items=[];
-  rows.forEach(row=>{const id=Number(row.dataset.ptsAttendanceRow),select=document.getElementById('ptsAttendanceStatus_'+id);if(markAllPresent&&select)select.value='present';const status=select?.value;if(!status)return;items.push({trainee_id:id,attendance_date:date,shift,status,check_in:document.getElementById('ptsAttendanceIn_'+id)?.value||'',check_out:document.getElementById('ptsAttendanceOut_'+id)?.value||''});});
+  rows.forEach(row=>{const id=Number(row.dataset.ptsAttendanceRow),select=document.getElementById('ptsAttendanceStatus_'+id);if(markStatus&&select)select.value=markStatus;const status=select?.value;if(!status)return;items.push({trainee_id:id,attendance_date:date,shift,status,check_in:document.getElementById('ptsAttendanceIn_'+id)?.value||'',check_out:document.getElementById('ptsAttendanceOut_'+id)?.value||''});});
   if(!items.length){notify('Choose at least one attendance status.','error');return;}
   try{const result=await apiJSON('/api/pts/attendance/bulk',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items})});notify(result.message||'Attendance saved.','success');await loadPtsAttendance();await loadPtsDashboard();}
   catch(e){notify('Could not save attendance: '+e.message,'error');}
@@ -2711,7 +2715,7 @@ function renderDeviceUI(devices,activeId) {
   applyPermissions();
 }
 function handleDeviceNav(id) {
-  if(currentUser?.role==='super_admin')selectDevice(id,true);
+  if(currentUser?.role==='super_admin')selectDeviceForTab(id);
   else {showScreen('device',document.querySelector('[data-screen="device"]'));showDeviceInfo(id);}
 }
 async function selectDevice(id,openScreen=false) {
