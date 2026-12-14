@@ -1,4 +1,4 @@
-window.ATTENDPRO_BUILD = "2026-12-14-x";
+window.ATTENDPRO_BUILD = "2026-12-14-y";
 
 const apEnglishText = new Map([
  ['Could not load settings:','Could not load settings:'],['Could not save settings:','Could not save settings:'],
@@ -532,7 +532,10 @@ function openDashboardChartDetailsFromElement(el){
   if(!el)return;
   openDashboardChartDetails(el.dataset.personType||'staff',el.dataset.groupKind||'all',el.dataset.groupValue||'',el.dataset.status||'');
 }
+let _dashModalState={personType:'',groupKind:'',groupValue:'',status:''};
 function openDashboardChartDetails(personType='staff',groupKind='all',groupValue='',status=''){
+  _dashModalState={personType,groupKind,groupValue,status};
+  const canMark=roleAllowed('attendance_edit');
   let rows=[],title='',date='';
   if(personType==='trainee'){
     const payload=currentUser?.role==='view_only'?viewOnlyTraineePayload:currentPtsDashboardData;
@@ -544,9 +547,12 @@ function openDashboardChartDetails(personType='staff',groupKind='all',groupValue
     });
     title=groupKind==='course'?`Course: ${groupValue}`:status?`Trainees — ${status.replaceAll('_',' ')}`:'All Trainees';
     const head=document.getElementById('dashboardChartDetailHead');
-    if(head)head.innerHTML='<tr><th>Employee ID</th><th>Trainee Name</th><th>Course</th><th>Platoon</th><th>Shift</th><th>Check In</th><th>Check Out</th><th>Status</th></tr>';
+    if(head)head.innerHTML='<tr><th>Employee ID</th><th>Trainee Name</th><th>Course</th><th>Platoon</th><th>Shift</th><th>Check In</th><th>Check Out</th><th>Status</th>'+(canMark?'<th>Quick Mark</th>':'')+'</tr>';
     const body=document.getElementById('dashboardChartDetailBody');
-    if(body)body.innerHTML=rows.length?rows.map(r=>`<tr><td>${escapeHtml(r.employee_no||'—')}</td><td><strong>${escapeHtml(r.name||'')}</strong></td><td>${escapeHtml(r.course_name||'—')}</td><td>${escapeHtml(r.platoon||'—')}</td><td>${escapeHtml(r.shift||'—')}</td><td>${escapeHtml(r.check_in||'—')}</td><td>${escapeHtml(r.check_out||'—')}</td><td>${ptsStatusBadge(r.status)}</td></tr>`).join(''):'<tr><td colspan="8">No trainee records match this selection.</td></tr>';
+    if(body)body.innerHTML=rows.length?rows.map(r=>{
+      const qBtn=(canMark&&r.status==='not_marked')?`<td style="white-space:nowrap"><button type="button" style="background:#10b981;color:#fff;padding:3px 7px;font-size:11px;border-radius:4px;margin-right:3px;border:none;cursor:pointer" data-tid="${Number(r.trainee_id)}" data-date="${escapeHtml(date)}" data-shift="${escapeHtml(r.shift||'Morning')}" onclick="quickMarkTraineeFromModal(this,'present')">✓ Present</button><button type="button" style="background:#ef4444;color:#fff;padding:3px 7px;font-size:11px;border-radius:4px;border:none;cursor:pointer" data-tid="${Number(r.trainee_id)}" data-date="${escapeHtml(date)}" data-shift="${escapeHtml(r.shift||'Morning')}" onclick="quickMarkTraineeFromModal(this,'absent')">✗ Absent</button></td>`:(canMark?'<td></td>':'');
+      return `<tr><td>${escapeHtml(r.employee_no||'—')}</td><td><strong>${escapeHtml(r.name||'')}</strong></td><td>${escapeHtml(r.course_name||'—')}</td><td>${escapeHtml(r.platoon||'—')}</td><td>${escapeHtml(r.shift||'—')}</td><td>${escapeHtml(r.check_in||'—')}</td><td>${escapeHtml(r.check_out||'—')}</td><td>${ptsStatusBadge(r.status)}</td>${qBtn}</tr>`;
+    }).join(''):'<tr><td colspan="'+(canMark?9:8)+'">No trainee records match this selection.</td></tr>';
   }else{
     rows=currentUser?.role==='view_only'?viewOnlyRows:liveData;
     date=currentUser?.role==='view_only'?viewOnlyPayload?.date:currentDashboard?.date;
@@ -563,9 +569,14 @@ function openDashboardChartDetails(personType='staff',groupKind='all',groupValue
     });
     title=groupKind==='branch'?`Branch: ${groupValue}`:groupKind==='category'||groupKind==='rank'?`Category: ${groupValue}`:status?`Staff — ${status.replaceAll('_',' ')}`:'All Staff';
     const head=document.getElementById('dashboardChartDetailHead');
-    if(head)head.innerHTML='<tr><th>Employee ID</th><th>Employee Name</th><th>Branch</th><th>Category</th><th>Shift</th><th>Check In</th><th>Check Out</th><th>Status</th></tr>';
+    if(head)head.innerHTML='<tr><th>Employee ID</th><th>Employee Name</th><th>Branch</th><th>Category</th><th>Shift</th><th>Check In</th><th>Check Out</th><th>Status</th>'+(canMark?'<th>Quick Mark</th>':'')+'</tr>';
     const body=document.getElementById('dashboardChartDetailBody');
-    if(body)body.innerHTML=rows.length?rows.map(r=>`<tr><td>${escapeHtml(r.employee_no||r.id||'—')}</td><td><strong>${escapeHtml(r.name||'')}</strong></td><td>${escapeHtml(r.branch||r.department||r.dept||'Unassigned')}</td><td>${escapeHtml(r.category||r.designation||'Staff')}</td><td>${escapeHtml(r.shift||'—')}</td><td>${escapeHtml(r.clock_in||r.cin||'—')}</td><td>${escapeHtml(r.clock_out||r.cout||'—')}</td><td>${statusBadge(r.status==='on_leave'?'On Leave':r.status==='not_checked_in'?'Not Checked In':titleStatus(r.status))}</td></tr>`).join(''):'<tr><td colspan="8">No staff records match this selection.</td></tr>';
+    if(body)body.innerHTML=rows.length?rows.map(r=>{
+      const st=r.status==='on_leave'?'On Leave':r.status==='not_checked_in'?'Not Checked In':titleStatus(r.status);
+      const isUnmarked=st==='Not Checked In';
+      const qBtn=(canMark&&isUnmarked)?`<td style="white-space:nowrap"><button type="button" style="background:#10b981;color:#fff;padding:3px 7px;font-size:11px;border-radius:4px;margin-right:3px;border:none;cursor:pointer" data-eid="${Number(r.dbId)}" data-date="${escapeHtml(date||currentDataDate||today())}" onclick="quickMarkStaffFromModal(this,'present')">✓ Present</button><button type="button" style="background:#ef4444;color:#fff;padding:3px 7px;font-size:11px;border-radius:4px;border:none;cursor:pointer" data-eid="${Number(r.dbId)}" data-date="${escapeHtml(date||currentDataDate||today())}" onclick="quickMarkStaffFromModal(this,'absent')">✗ Absent</button></td>`:(canMark?'<td></td>':'');
+      return `<tr><td>${escapeHtml(r.employee_no||r.id||'—')}</td><td><strong>${escapeHtml(r.name||'')}</strong></td><td>${escapeHtml(r.branch||r.department||r.dept||'Unassigned')}</td><td>${escapeHtml(r.category||r.designation||'Staff')}</td><td>${escapeHtml(r.shift||'—')}</td><td>${escapeHtml(r.clock_in||r.cin||'—')}</td><td>${escapeHtml(r.clock_out||r.cout||'—')}</td><td>${statusBadge(st)}</td>${qBtn}</tr>`;
+    }).join(''):'<tr><td colspan="'+(canMark?9:8)+'">No staff records match this selection.</td></tr>';
     if(currentUser?.role!=='view_only'){
       const branchFilter=document.getElementById('staffDashboardBranchFilter');
       const categoryFilter=document.getElementById('staffDashboardCategoryFilter');
@@ -581,10 +592,43 @@ function openDashboardChartDetails(personType='staff',groupKind='all',groupValue
     }
   }
   const titleEl=document.getElementById('dashboardChartDetailTitle');if(titleEl)titleEl.textContent=title;
-  const meta=document.getElementById('dashboardChartDetailMeta');if(meta)meta.textContent=`${personType==='trainee'?'Trainee':'Staff'} · ${date||'Selected date'} · ${rows.length.toLocaleString('en-US')} records · Read only`;
+  const meta=document.getElementById('dashboardChartDetailMeta');if(meta)meta.textContent=`${personType==='trainee'?'Trainee':'Staff'} · ${date||'Selected date'} · ${rows.length.toLocaleString('en-US')} records${canMark?' · Quick mark available':''}`;
   document.getElementById('dashboardChartDetailModal')?.classList.add('open');
 }
 function closeDashboardChartDetails(){document.getElementById('dashboardChartDetailModal')?.classList.remove('open');}
+async function quickMarkTraineeFromModal(btn,markStatus){
+  const traineeId=Number(btn.dataset.tid),date=btn.dataset.date,shift=btn.dataset.shift||'Morning';
+  if(!traineeId||!date){notify('Missing attendance data.','error');return;}
+  btn.disabled=true;btn.textContent='…';
+  try{
+    await apiJSON('/api/pts/attendance',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({trainee_id:traineeId,attendance_date:date,shift,status:markStatus})});
+    notify(`Marked ${markStatus} successfully.`,'success');
+    await loadPtsDashboard();
+    openDashboardChartDetails(_dashModalState.personType,_dashModalState.groupKind,_dashModalState.groupValue,_dashModalState.status);
+  }catch(e){notify('Could not mark attendance: '+englishMessage(e.message),'error');btn.disabled=false;btn.textContent=markStatus==='present'?'✓ Present':'✗ Absent';}
+}
+async function quickMarkStaffFromModal(btn,markStatus){
+  const employeeId=Number(btn.dataset.eid),date=btn.dataset.date;
+  if(!employeeId||!date){notify('Missing employee data.','error');return;}
+  btn.disabled=true;btn.textContent='…';
+  try{
+    await apiJSON('/api/attendance/edit',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({employee_id:employeeId,work_date:date,action:'update',status:markStatus})});
+    notify(`Marked ${markStatus} successfully.`,'success');
+    await loadRealData(true);
+    openDashboardChartDetails(_dashModalState.personType,_dashModalState.groupKind,_dashModalState.groupValue,_dashModalState.status);
+  }catch(e){notify('Could not mark attendance: '+englishMessage(e.message),'error');btn.disabled=false;btn.textContent=markStatus==='present'?'✓ Present':'✗ Absent';}
+}
+function updateStrengthSummary(){
+  const st=staffDashData?.metrics?.total??null;
+  const sp=staffDashData?.metrics?.present??null;
+  const tt=currentPtsDashboardData?.metrics?.total_enrolled??(traineeDashData?.metrics?.total??null);
+  const tp=currentPtsDashboardData?.metrics?.present??(traineeDashData?.metrics?.present??null);
+  const e=id=>document.getElementById(id);
+  if(e('scStaffTotal'))e('scStaffTotal').textContent=st!==null?Number(st).toLocaleString('en-US'):'—';
+  if(e('scStaffPresent'))e('scStaffPresent').textContent=sp!==null?Number(sp).toLocaleString('en-US'):'—';
+  if(e('scTraineeTotal'))e('scTraineeTotal').textContent=tt!==null?Number(tt).toLocaleString('en-US'):'—';
+  if(e('scTraineePresent'))e('scTraineePresent').textContent=tp!==null?Number(tp).toLocaleString('en-US'):'—';
+}
 async function openConnStatusModal(){
   const modal=document.getElementById('connStatusModal');if(!modal)return;
   modal.classList.add('open');
@@ -1347,6 +1391,7 @@ function renderDashForMode(){
   const tpEl=document.getElementById('kpiTotalPunches');if(tpEl)tpEl.textContent=(data.total_punches??'—').toLocaleString();
   updateKpis(data.metrics||{},data.departments||[]);
   updateDonut();buildDashboard();
+  updateStrengthSummary();
 }
 // Load dashboard data for a specific device (keeps other tab's data intact)
 async function loadForDevice(deviceId){
@@ -1398,6 +1443,8 @@ async function loadPtsDashboard(){
     if(cleanupButton)cleanupButton.style.display=(currentUser?.role==='super_admin'&&Number(data.demo_course_count||0)>0)?'inline-flex':'none';
     const values={ptsKpiTotal:m.total_enrolled??0,ptsKpiPresent:m.present??0,ptsKpiAbsent:m.absent??0,ptsKpiLeave:m.leave??0,ptsKpiLongWeekend:m.long_weekend??0,ptsKpiOsd:m.osd??0,ptsKpiMedicalRest:m.medical_rest??0,ptsKpiRepatriate:m.repatriate??0};
     Object.entries(values).forEach(([id,value])=>{const el=document.getElementById(id);if(el)el.textContent=Number(value).toLocaleString('en-US');});
+    const nmEl=document.getElementById('ptsKpiNotMarked');if(nmEl)nmEl.textContent=Number(data.status_distribution?.not_marked??0).toLocaleString('en-US');
+    updateStrengthSummary();
     const rows=Array.isArray(data.course_wise)?data.course_wise:[];
     const body=document.getElementById('ptsCourseWiseTbody');
     renderDashboardDonutCards('ptsCourseDonutGrid',rows,'trainee','course',TRAINEE_DONUT_SEGMENTS);
