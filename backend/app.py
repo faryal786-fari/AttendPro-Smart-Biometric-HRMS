@@ -299,6 +299,17 @@ def init_db():
     db.execute('INSERT INTO devices(name,model,serial_number,mdb_path,auto_sync,sync_interval,status,device_ip,device_port,adms_port,location) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
      (_dn,_dm,_ds,'',0,90,'not_configured',_dip,_dp,'8080',_dl))
     _existing_ips.add(_dip)
+  # Migrate: add device category and employee person_type
+  for _sql in [
+    "ALTER TABLE devices ADD COLUMN category TEXT NOT NULL DEFAULT 'staff'",
+    "ALTER TABLE employees ADD COLUMN person_type TEXT NOT NULL DEFAULT 'staff'",
+  ]:
+   try: db.execute(_sql)
+   except: pass
+  try: db.execute("UPDATE devices SET category='trainee' WHERE id IN (1,6,7,8,9)")
+  except: pass
+  try: db.execute("UPDATE employees SET person_type='trainee' WHERE department='Unassigned' AND person_type!='trainee'")
+  except: pass
   if not db.execute('SELECT 1 FROM app_users LIMIT 1').fetchone():
    db.execute('INSERT INTO app_users(username,display_name,role,password_hash,active) VALUES(?,?,?,?,1)',
     ('admin','Admin Rehman','super_admin',hash_password('admin123')))
@@ -589,13 +600,20 @@ def _view_only_dashboard_payload(work_day=None,shift=''):
  shift=str(shift or '').strip()
  with connection() as db:
   dev_id=active_device_id(db)
-  dev_emp_ids=_device_employee_ids(db,dev_id)
+  dev_cat='staff'
+  if dev_id:
+   _drow=db.execute('SELECT category FROM devices WHERE id=?',(dev_id,)).fetchone()
+   if _drow: dev_cat=str(_drow['category'] or 'staff')
+  if dev_cat=='staff':
+   dev_emp_ids=_staff_dashboard_employee_ids(db)
+  else:
+   dev_emp_ids=_device_employee_ids(db,dev_id) if dev_id else _trainee_dashboard_employee_ids(db)
   state=_staff_attendance_overrides(db,day,shift,dev_emp_ids)
   metrics=overview(db,day,shift,state)
   raw=rows_as_dict(db.execute('''SELECT e.id,e.badge_number,e.name,e.department,e.designation,e.shift,
     d.status,d.clock_in,d.clock_out,d.shift daily_shift
     FROM employees e LEFT JOIN daily d ON d.employee_id=e.id AND d.work_date=?
-    WHERE e.active=1 ORDER BY e.name COLLATE NOCASE''',(day,)).fetchall())
+    WHERE e.active=1 AND e.person_type=? ORDER BY e.name COLLATE NOCASE''',(day,dev_cat)).fetchall())
   attendance=[]
   for row in raw:
    ident=int(row['id'])
@@ -689,7 +707,8 @@ def _view_only_dashboard_payload(work_day=None,shift=''):
   'attendance_percentage','absence_percentage','missing_check_in','missing_check_out','incomplete',
   'osd','osd_permanent','medical_leave')}
  public_metrics.update({'shift_duty':metrics.get('shift_duty',0),'duty_rest':metrics.get('duty_rest',0)})
- device_list=all_devices(db)
+ with connection() as db2:
+  device_list=all_devices(db2)
  return {'date':day,'shift':shift or 'All Shifts','is_today':day==today_iso(),
          'metrics':public_metrics,'attendance_metrics':attendance_metrics,
          'attendance':attendance,'distribution':distribution,'branch_summary':branch_summary,
@@ -703,20 +722,50 @@ def active_device_id(db):
  try:return int(setting(db,'active_device_id','') or 0)
  except (TypeError,ValueError):return 0
 
+def _ladies_device_sources(db):
+ """Return (source_list, ladies_emp_frozenset) for all 'ladies' trainee devices."""
+ ladies_devs=db.execute("SELECT id,adms_sn,serial_number FROM devices WHERE category='trainee' AND (LOWER(name) LIKE '%ladies%' OR LOWER(name) LIKE '%female%' OR LOWER(name) LIKE '%lady%')").fetchall()
+ sources=[]
+ for ld in ladies_devs:
+  sources.append(f'mdb:{ld["id"]}')
+  sn=str(ld['adms_sn'] or ld['serial_number'] or '').strip()
+  if sn and sn not in ('Not configured',''):
+   sources.extend([f'adms:{sn}',f'sdk:{sn}'])
+ if not sources:return [],frozenset()
+ ph=','.join('?'*len(sources))
+ ids=frozenset(int(r[0]) for r in db.execute(f'SELECT DISTINCT employee_id FROM punches WHERE source IN ({ph})',sources))
+ return sources,ids
+
 def _device_employee_ids(db,device_id):
- """Return frozenset of employee IDs with punches from this device, or None (=no filter)."""
+ """Return frozenset of employee IDs for this device using gender-group logic for trainees."""
  if not device_id:return None
  try:
-  dev=db.execute('SELECT id,adms_sn,serial_number FROM devices WHERE id=?',(int(device_id),)).fetchone()
+  dev=db.execute('SELECT id,adms_sn,serial_number,category,name FROM devices WHERE id=?',(int(device_id),)).fetchone()
  except Exception:return None
  if not dev:return None
- sources=[f'mdb:{dev["id"]}']
- sn=str(dev['adms_sn'] or dev['serial_number'] or '').strip()
- if sn and sn not in ('Not configured',''):sources.append(f'adms:{sn}')
- ph=','.join('?'*len(sources))
- rows=db.execute(f'SELECT DISTINCT employee_id FROM daily WHERE source IN ({ph})',sources).fetchall()
- if not rows:return None  # device exists but has no data yet — do not filter
- return frozenset(int(r[0]) for r in rows)
+ cat=dev['category'] or 'staff'
+ if cat!='trainee':
+  return _staff_dashboard_employee_ids(db)
+ # Trainee: group by gender derived from device name
+ dev_name=(dev['name'] or '').lower()
+ is_ladies='ladies' in dev_name or 'female' in dev_name or 'lady' in dev_name
+ _,ladies_ids=_ladies_device_sources(db)
+ all_ids=frozenset(int(r[0]) for r in db.execute("SELECT id FROM employees WHERE person_type='trainee' AND active=1"))
+ if not ladies_ids:return all_ids
+ if is_ladies:return ladies_ids if ladies_ids else all_ids
+ male_ids=all_ids-ladies_ids
+ return male_ids if male_ids else all_ids
+
+def _staff_dashboard_employee_ids(db):
+ rows=db.execute("SELECT id FROM employees WHERE person_type='staff' AND active=1").fetchall()
+ return frozenset(int(r[0]) for r in rows) if rows else None
+
+def _trainee_dashboard_employee_ids(db):
+ rows=db.execute("SELECT id FROM employees WHERE person_type='trainee' AND active=1").fetchall()
+ return frozenset(int(r[0]) for r in rows) if rows else None
+
+def _category_employee_ids(db,category):
+ return _trainee_dashboard_employee_ids(db) if category=='trainee' else _staff_dashboard_employee_ids(db)
 
 def device_status(db,device_id=None):
     if device_id is None:device_id=active_device_id(db)
@@ -737,6 +786,7 @@ def device_status(db,device_id=None):
         device_ip=row['device_ip'] if 'device_ip' in rk else ''
         device_port=row['device_port'] if 'device_port' in rk else '4370'
         adms_port_val=row['adms_port'] if 'adms_port' in rk else '8080'
+        dev_category=row['category'] if 'category' in rk else 'staff'
     modified=None
     if path:
         try:
@@ -748,6 +798,7 @@ def device_status(db,device_id=None):
         'status':status if path else ('adms_active' if adms_sn else 'not_configured'),'configured':bool(path or adms_sn),'auto_sync':auto,'sync_interval':interval,
         'last_sync':last or None,'last_test':last_test,'file_modified':modified,'error':error or None,
         'last_fetched':last_fetched,'last_inserted':last_inserted,
+        'category':dev_category or 'staff',
         'source':'Microsoft Access MDB (existing ZKTeco software)'}
 
 def all_devices(db):
@@ -1280,21 +1331,44 @@ def health():
           'view_only_policy_version':'2026-12-02-readonly-full-v1'}
 
 @app.get('/api/dashboard')
-def dashboard(request:Request,date:Optional[str]=None,shift:str=''):
+def dashboard(request:Request,date:Optional[str]=None,shift:str='',device_id:Optional[int]=None):
  user=require_roles(request,'view_only','supervisor','super_admin')
  if user.get('role')=='view_only':
   return {**_view_only_dashboard_payload(date,shift),'view_only':True}
  with connection() as db:
   d=requested_date(db,date)
-  dev_id=active_device_id(db)
-  dev_emp_ids=_device_employee_ids(db,dev_id)
+  # Use provided device_id (for tab-specific device selection) or fall back to global active device
+  dev_id=device_id if device_id else active_device_id(db)
+  dev_cat='staff'
+  if dev_id:
+   _drow=db.execute('SELECT category FROM devices WHERE id=?',(dev_id,)).fetchone()
+   if _drow: dev_cat=str(_drow['category'] or 'staff')
+  # Staff: show all staff regardless of device. Trainees: show only those enrolled on this device.
+  if dev_cat=='staff':
+   dev_emp_ids=_staff_dashboard_employee_ids(db)
+  else:
+   dev_emp_ids=_device_employee_ids(db,dev_id) if dev_id else _trainee_dashboard_employee_ids(db)
   staff_state=_staff_attendance_overrides(db,d,shift,dev_emp_ids)
   stats=overview(db,d,shift,staff_state)
   depts=department_summary(db,d,shift,staff_state)
   categories=staff_category_summary(db,d,shift,staff_state)
-  recent=rows_as_dict(db.execute('''SELECT p.happened_at,p.kind,p.source,p.employee_id,e.name,e.department,e.badge_number
-   FROM punches p LEFT JOIN employees e ON e.id=p.employee_id WHERE substr(p.happened_at,1,10)=?
-   ORDER BY p.happened_at DESC,p.id DESC LIMIT 20''',(d,)).fetchall())
+  dev_row=db.execute('SELECT id,adms_sn,serial_number FROM devices WHERE id=?',(dev_id,)).fetchone() if dev_id else None
+  dev_sources=[f'mdb:{dev_id}'] if dev_id else []
+  if dev_row:
+   _sn=str(dev_row['adms_sn'] or dev_row['serial_number'] or '').strip()
+   if _sn and _sn not in ('Not configured',''):dev_sources.append(f'adms:{_sn}')
+  if dev_sources:
+   _ph=','.join('?'*len(dev_sources))
+   recent=rows_as_dict(db.execute(f'''SELECT p.happened_at,p.kind,p.source,p.employee_id,e.name,e.department,e.badge_number
+    FROM punches p LEFT JOIN employees e ON e.id=p.employee_id
+    WHERE substr(p.happened_at,1,10)=? AND p.source IN ({_ph})
+    ORDER BY p.happened_at DESC,p.id DESC LIMIT 50''',([d]+dev_sources)).fetchall())
+   total_punches=db.execute(f'SELECT COUNT(*) FROM punches WHERE source IN ({_ph})',dev_sources).fetchone()[0]
+  else:
+   recent=rows_as_dict(db.execute('''SELECT p.happened_at,p.kind,p.source,p.employee_id,e.name,e.department,e.badge_number
+    FROM punches p LEFT JOIN employees e ON e.id=p.employee_id WHERE substr(p.happened_at,1,10)=?
+    ORDER BY p.happened_at DESC,p.id DESC LIMIT 50''',(d,)).fetchall())
+   total_punches=db.execute('SELECT COUNT(*) FROM punches WHERE substr(happened_at,1,10)=?',(d,)).fetchone()[0]
   hourly=rows_as_dict(db.execute('''SELECT substr(happened_at,12,2) hour,COUNT(DISTINCT employee_id) people,
    COUNT(*) punches FROM punches WHERE substr(happened_at,1,10)=? GROUP BY substr(happened_at,12,2)
    ORDER BY hour''',(d,)).fetchall())
@@ -1313,8 +1387,82 @@ def dashboard(request:Request,date:Optional[str]=None,shift:str=''):
     'medical_leave_employee_ids':medical_ids,'duty_rest_employee_ids':duty_rest_ids,
     'shift_duty_employee_ids':shift_duty_ids,'recent':recent,'hourly':hourly,'dates':dates,
     'device':device_status(db),'devices':device_list['items'],'active_device_id':device_list['active_device_id'],
+    'active_device_category':dev_cat,
+    'device_employee_ids':sorted(dev_emp_ids) if dev_emp_ids else [],
     'last_import':dict(last_import) if last_import else None,'server_time':stamp(),
-    'watch_folder':bool(os.environ.get('APP_WATCH_FOLDER'))}
+    'watch_folder':bool(os.environ.get('APP_WATCH_FOLDER')),'total_punches':total_punches}
+
+def _device_sources(db,device_id):
+ dev=db.execute('SELECT id,adms_sn,serial_number FROM devices WHERE id=?',(device_id,)).fetchone()
+ if not dev:return None,[]
+ sn=str(dev['adms_sn'] or '').strip()
+ srcs=[f'mdb:{device_id}']
+ if sn and sn.lower() not in ('','not configured','not_configured'):
+  srcs.append(f'adms:{sn}');srcs.append(f'sdk:{sn}')
+ return dev,srcs
+
+@app.get('/api/device-punches')
+def device_punches(request:Request,device_id:Optional[int]=None,date_from:Optional[str]=None,
+                   date_to:Optional[str]=None,page:int=1,limit:int=100):
+ require_roles(request,'view_only','supervisor','super_admin')
+ limit=max(1,min(500,limit));page=max(1,page)
+ with connection() as db:
+  # All devices with counts
+  devs=rows_as_dict(db.execute('SELECT id,name,adms_sn,status,last_sync,device_ip FROM devices ORDER BY id').fetchall())
+  for d in devs:
+   _,srcs=_device_sources(db,d['id'])
+   ph=','.join('?'*len(srcs))
+   d['punch_count']=db.execute(f'SELECT COUNT(*) FROM punches WHERE source IN ({ph})',srcs).fetchone()[0]
+   d['employee_count']=db.execute(f'SELECT COUNT(DISTINCT employee_id) FROM punches WHERE source IN ({ph})',srcs).fetchone()[0]
+  # Build WHERE for selected device + date
+  conds=[];params=[];srcs_sel=[]
+  if device_id:
+   _,srcs_sel=_device_sources(db,device_id)
+   if not srcs_sel:raise HTTPException(404,'Device not found')
+   ph=','.join('?'*len(srcs_sel));conds.append(f'p.source IN ({ph})');params.extend(srcs_sel)
+  if date_from:conds.append('substr(p.happened_at,1,10)>=?');params.append(date_from)
+  if date_to:conds.append('substr(p.happened_at,1,10)<=?');params.append(date_to)
+  where=('WHERE '+' AND '.join(conds)) if conds else ''
+  # Employee summary (per-employee punch count + last seen)
+  emp_summary=rows_as_dict(db.execute(f'''
+   SELECT e.id,e.badge_number,e.name emp_name,e.department,e.designation,
+    COUNT(p.id) total_punches,
+    MAX(p.happened_at) last_punch,
+    (SELECT kind FROM punches p2 WHERE p2.employee_id=e.id
+     {"AND p2.source IN ("+",".join("?"*len(srcs_sel))+")" if srcs_sel else ""}
+     ORDER BY p2.happened_at DESC,p2.id DESC LIMIT 1) last_kind
+   FROM punches p LEFT JOIN employees e ON e.id=p.employee_id
+   {where} GROUP BY p.employee_id ORDER BY last_punch DESC''',
+   params+(srcs_sel if srcs_sel else [])).fetchall())
+  # Recent punch log
+  recent=rows_as_dict(db.execute(f'''SELECT p.id,p.happened_at,p.kind,p.source,p.employee_id,
+   e.name emp_name,e.badge_number,e.department
+   FROM punches p LEFT JOIN employees e ON e.id=p.employee_id
+   {where} ORDER BY p.happened_at DESC,p.id DESC LIMIT 100''',params).fetchall())
+  total_punches=db.execute(f'SELECT COUNT(*) FROM punches p {where}',params).fetchone()[0]
+  last_activity=db.execute(f'SELECT MAX(happened_at) FROM punches p {where}',params).fetchone()[0]
+  return {'devices':devs,'employee_summary':emp_summary,'recent_punches':recent,
+          'total_punches':total_punches,'total_employees':len(emp_summary),
+          'last_activity':last_activity,'device_id':device_id}
+
+@app.get('/api/device-export-file')
+def device_export_file(request:Request,device_id:int):
+ require_roles(request,'view_only','supervisor','super_admin')
+ import re as _re
+ export_dir=Path(os.environ.get('ATTENDANCE_DATA_DIR',r'C:\AttendPro\data')).parent/'exports'
+ with connection() as db:
+  dev=db.execute('SELECT id,name,adms_sn FROM devices WHERE id=?',(device_id,)).fetchone()
+  if not dev:raise HTTPException(404,'Device not found')
+  sn=str(dev['adms_sn'] or '').strip()
+  name=str(dev['name'] or 'Device')
+  # Match the same safe_name logic as punch_exporter.py
+  safe=_re.sub(r'[\\/*?:"<>|]','_',f"{name}_{sn or device_id}")[:60]
+  path=export_dir/f"{safe}.xlsx"
+  if not path.exists():
+   raise HTTPException(404,f'Excel file not found for this device. Run the punch exporter first.')
+ fname=f"{name}_punches.xlsx"
+ return FileResponse(str(path),filename=fname,
+  media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 @app.get('/api/view-only/dashboard')
 def view_only_dashboard(request:Request,date:Optional[str]=None,shift:str=''):
@@ -1329,7 +1477,8 @@ PTS_RECORD_FIELDS = ('person_type','person_id','person_name','course_name','plat
 
 def _pts_rows(table):
     if CLOUD_ENABLED:
-        return cloud_or_503(lambda: cloud.rows(table, {'order':'id.asc'}))
+        try:return cloud.rows(table,{'order':'id.asc'})
+        except Exception as _e:print(f'Cloud read fallback ({table}): {str(_e)[:120]}')
     with connection() as db:
         return rows_as_dict(db.execute(f'SELECT * FROM {table} ORDER BY id ASC').fetchall())
 
@@ -1351,9 +1500,12 @@ def _pts_active_on(record, day):
 
 def _pts_insert(table, values):
     if CLOUD_ENABLED:
-        result=cloud_or_503(lambda: cloud.rest('POST',table,payload=values,
-            headers={'Prefer':'return=representation'}))
-        return result[0] if isinstance(result,list) and result else (result or {})
+        try:
+            result=cloud.rest('POST',table,payload=values,headers={'Prefer':'return=representation'})
+            if isinstance(result,list) and result:return result[0]
+            if result:return result
+        except Exception as _e:print(f'Cloud write fallback ({table}): {str(_e)[:120]}')
+    # Always write to local SQLite — cloud is best-effort.
     keys=list(values)
     with connection() as db:
         cur=db.execute(f"INSERT INTO {table} ({','.join(keys)}) VALUES ({','.join('?' for _ in keys)})",
@@ -1986,9 +2138,10 @@ async def update_pts_record(record_type:str,record_id:int,request:Request):
     if 'remarks' in body: values['remarks']=str(body.get('remarks') or '')[:2000]
     if not values: raise HTTPException(400,'No editable record fields were supplied.')
     if CLOUD_ENABLED:
-        rows=cloud_or_503(lambda:cloud.patch(PTS_TABLES[record_type],{'id':'eq.'+str(record_id)},values))
-        if not rows: raise HTTPException(404,'Record not found.')
-        return {'success':True,'item':rows[0]}
+        try:
+            rows=cloud.patch(PTS_TABLES[record_type],{'id':'eq.'+str(record_id)},values)
+            if rows:return {'success':True,'item':rows[0]}
+        except Exception as _e:print(f'Cloud patch fallback ({PTS_TABLES[record_type]}): {str(_e)[:120]}')
     with connection() as db:
         cur=db.execute('UPDATE '+PTS_TABLES[record_type]+' SET '+','.join(k+'=?' for k in values)+',updated_at=CURRENT_TIMESTAMP WHERE id=?',list(values.values())+[record_id])
         if not cur.rowcount: raise HTTPException(404,'Record not found.')
@@ -2250,8 +2403,8 @@ async def edit_attendance(request:Request):
         if not value:return None
         if not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d',value):raise HTTPException(400,'Time must be HH:MM')
         return value
-    if CLOUD_ENABLED:
-        return cloud_edit_attendance(user,body,employee_id,work_date,action)
+    # Always save to local SQLite first (interface update).
+    # Cloud sync is best-effort — a cloud failure must not block the local save.
     with WRITE_LOCK:
       with connection() as db:
         emp=db.execute('SELECT id,name FROM employees WHERE id=?',(employee_id,)).fetchone()
@@ -2281,7 +2434,11 @@ async def edit_attendance(request:Request):
         after=dict(db.execute('SELECT * FROM daily WHERE employee_id=? AND work_date=?',(employee_id,work_date)).fetchone())
         db.execute('INSERT INTO attendance_changes(employee_id,work_date,changed_by,action,before_json,after_json) VALUES(?,?,?,?,?,?)',
           (employee_id,work_date,user.get('username','unknown'),action,json.dumps(before,default=str),json.dumps(after,default=str)))
-    return {'success':True,'message':'Attendance updated. Original MDB was not modified.','record':after}
+    # Best-effort cloud sync — does not roll back the local save on failure.
+    if CLOUD_ENABLED:
+        try:cloud_edit_attendance(user,body,employee_id,work_date,action)
+        except Exception as _ce:print(f'Cloud sync warning (attendance edit): {str(_ce)[:200]}')
+    return {'success':True,'message':'Attendance updated. Original biometric device was not modified.','record':after}
 
 # ── Discrepancies: a separate, audited local review queue. ────────────────────
 # CHECKINOUT does not reveal the biometric modality. Enrollment remains UNKNOWN
@@ -2290,6 +2447,7 @@ async def edit_attendance(request:Request):
 ISSUE_LABELS={
  'missing_check_out':'Missing Check-out',
  'missing_check_in':'Missing Check-in',
+ 'single_punch':'Single Punch (In = Out)',
  'biometric_not_configured':'Biometric Not Configured',
  'leave_with_punch':'Leave With Attendance Punch'
 }
@@ -2300,6 +2458,9 @@ def candidate_issues(row):
     issues=[]
     if ci and not co:issues.append('missing_check_out')
     if co and not ci:issues.append('missing_check_in')
+    # ADMS devices record a single scan; both fields are set to the same time.
+    # Flag as single_punch so supervisors know no check-out was separately recorded.
+    if ci and co and row['clock_in']==row['clock_out']:issues.append('single_punch')
     if (ci or co) and row['biometric_enrollment']=='not_configured':
         issues.append('biometric_not_configured')
     if (ci or co) and status=='on_leave':
@@ -2500,14 +2661,6 @@ async def resolve_discrepancy(request:Request):
         if issue not in candidate_issues(row) and not prior_review:
             raise HTTPException(409,'This discrepancy is no longer present; refresh the screen')
         before=dict(row)
-        if CLOUD_ENABLED:
-            after_for_cloud={k:before[k] for k in ('status','clock_in','clock_out','late_minutes','early_minutes','work_minutes','shift')}
-            if resolution in ('present','on_leave'):after_for_cloud['status']=resolution
-            # Single cloud transaction includes BOTH review and optional approved correction.
-            cloud_or_503(lambda:cloud.rpc('attendpro_resolve_discrepancy',{
-                'p_employee_id':employee_id,'p_work_date':work_day,'p_issue':issue,
-                'p_resolution':resolution,'p_note':note,'p_actor':user['auth_id'],
-                'p_after':after_for_cloud if resolution in ('present','on_leave') else None}))
         if resolution in ('present','on_leave'):
             db.execute('''UPDATE daily SET status=?,source='local_edit',updated_at=CURRENT_TIMESTAMP
                      WHERE employee_id=? AND work_date=?''',(resolution,employee_id,work_day))
@@ -2519,7 +2672,17 @@ async def resolve_discrepancy(request:Request):
             VALUES(?,?,?,?,?,?) ON CONFLICT(employee_id,work_date,issue_type)
             DO UPDATE SET resolution=excluded.resolution,note=excluded.note,reviewed_by=excluded.reviewed_by,
              reviewed_at=CURRENT_TIMESTAMP''',(employee_id,work_day,issue,resolution,note,user['username']))
-    return {'success':True,'message':'Discrepancy reviewed and saved in AttendPro. Original ZKTeco MDB unchanged.'}
+    # Best-effort cloud sync — local review is already saved above.
+    if CLOUD_ENABLED:
+        try:
+            after_for_cloud={k:before[k] for k in ('status','clock_in','clock_out','late_minutes','early_minutes','work_minutes','shift') if k in before}
+            if resolution in ('present','on_leave'):after_for_cloud['status']=resolution
+            cloud.rpc('attendpro_resolve_discrepancy',{
+                'p_employee_id':employee_id,'p_work_date':work_day,'p_issue':issue,
+                'p_resolution':resolution,'p_note':note,'p_actor':user.get('auth_id'),
+                'p_after':after_for_cloud if resolution in ('present','on_leave') else None})
+        except Exception as _ce:print(f'Cloud sync warning (discrepancy): {str(_ce)[:200]}')
+    return {'success':True,'message':'Discrepancy reviewed and saved. Original biometric device was not modified.'}
 
 @app.post('/api/employees')
 async def create_employee(request:Request):
@@ -2591,13 +2754,14 @@ async def update_employee_profile(employee_id:int,request:Request):
 
 @app.get('/api/employees')
 @redis_cached_endpoint('employees')
-def employees(request:Request,search:str='',department:str='',page:int=1,per_page:int=30):
+def employees(request:Request,search:str='',department:str='',person_type:str='',page:int=1,per_page:int=30):
  require_roles(request,'view_only','supervisor','super_admin')
  with connection() as db:
   page,per_page=safe_pagination(page,per_page)
   wh=['active=1'];args=[]
   if search:wh.append('(name LIKE ? OR badge_number LIKE ? OR device_user_id LIKE ?)');args.extend([f'%{search}%']*3)
   if department and department!='all':wh.append('department=?');args.append(department)
+  if person_type in ('trainee','staff'):wh.append('person_type=?');args.append(person_type)
   where=' WHERE '+' AND '.join(wh)
   n=db.execute('SELECT COUNT(*) FROM employees'+where,args).fetchone()[0]
   out=rows_as_dict(db.execute('SELECT * FROM employees'+where+' ORDER BY name LIMIT ? OFFSET ?',args+[per_page,(page-1)*per_page]).fetchall())
@@ -3449,7 +3613,8 @@ async def adms_push(request:Request):
     ins=[r[0] for r in records if r[1]=='IN']
     outs=[r[0] for r in records if r[1]=='OUT']
     first=ins[0] if ins else (records[0][0] if not outs else None)
-    last=outs[-1] if outs else None
+    # ADMS devices only record IN punches; use last IN as estimated clock_out
+    last=outs[-1] if outs else (ins[-1] if ins else None)
     start_dt=datetime.fromisoformat(first) if first else None
     end_dt=datetime.fromisoformat(last) if last else None
     work=int((end_dt-start_dt).total_seconds()//60) if start_dt and end_dt and end_dt>start_dt else None
@@ -3472,7 +3637,13 @@ async def adms_push(request:Request):
    if not dev:dev=db.execute("SELECT id FROM devices WHERE adms_sn=?",(sn,)).fetchone()
    if not dev:dev=db.execute("SELECT id FROM devices WHERE adms_sn='' OR adms_sn IS NULL ORDER BY id LIMIT 1").fetchone()
    if dev:
-    db.execute("UPDATE devices SET adms_sn=?,status='online',last_sync=? WHERE id=?",(sn,stamp(),dev['id']))
+    # Don't stamp this SN onto the device if another device already owns it
+    # (prevents duplicate-SN devices from flip-flopping the owner on each push)
+    sn_owner=db.execute("SELECT id FROM devices WHERE adms_sn=? AND id!=?",(sn,dev['id'])).fetchone()
+    if sn_owner:
+     db.execute("UPDATE devices SET status='online',last_sync=? WHERE id=?",(stamp(),dev['id']))
+    else:
+     db.execute("UPDATE devices SET adms_sn=?,status='online',last_sync=? WHERE id=?",(sn,stamp(),dev['id']))
  return {'success':True,'sn':sn,'employees_seen':people,'new_punches':new_punches,'updated_days':len(updated_days)}
 
 @app.post('/api/employees/cleanup-dummy')

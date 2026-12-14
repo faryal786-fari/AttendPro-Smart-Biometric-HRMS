@@ -277,6 +277,7 @@ body.sidebar-hidden .sidebar-resizer{display:none}
 .role-card p{font-size:12px;color:var(--text2);line-height:1.55}
 .user-form-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end}
 .role-hidden{display:none!important}
+body.role-view-only #navGroupLeave,body.role-view-only #navGroupAttendance,body.role-view-only #navGroupSystem,body.role-view-only #standardRoleNavigation [data-screen="pts-trainee-leave"],body.role-view-only #standardRoleNavigation [data-screen="pts-staff-leave"],body.role-view-only #standardRoleNavigation [data-screen="pts-duty-rest"],body.role-view-only #standardRoleNavigation [data-screen="leave"],body.role-view-only #standardRoleNavigation [data-screen="records"],body.role-view-only #standardRoleNavigation [data-screen="discrepancies"],body.role-view-only #standardRoleNavigation [data-screen="device"],body.role-view-only #standardRoleNavigation [data-screen="redis"],body.role-view-only #standardRoleNavigation [data-screen="settings"],body.role-view-only #standardRoleNavigation [data-screen="users"],body.role-view-only #deviceNavList{display:none!important}
 .login-overlay{position:fixed;inset:0;background:rgba(15,22,41,.72);z-index:1000;display:none;align-items:center;justify-content:center;padding:18px}
 .login-overlay.open{display:flex}
 .login-card{background:#fff;color:#1e293b;width:420px;max-width:96vw;border-radius:14px;padding:26px;box-shadow:0 25px 80px rgba(0,0,0,.3)}
@@ -2397,3 +2398,11 @@ button:focus-visible,.btn:focus-visible,[role="button"]:focus-visible,
   }
 }
 /* ATTENDPRO_MANAWAN_ICONS_PARADE_FIT_END */
+
+/* ============================================================
+   PRINT / REPORT — utility classes (the main @media print block
+   is defined earlier; these just add no-print / print-only helpers)
+   ============================================================ */
+.no-print{}   /* intentionally empty; @media print hides it */
+#printHeader{display:none}  /* hidden unless print populates #printLayout */
+@media print{.no-print{display:none!important}}

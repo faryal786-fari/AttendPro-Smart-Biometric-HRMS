@@ -1,4 +1,4 @@
-window.ATTENDPRO_BUILD = "2026-12-02-viewonly-full-readonly-v1";
+window.ATTENDPRO_BUILD = "2026-12-11-t";
 
 const apEnglishText = new Map([
  ['Could not load settings:','Could not load settings:'],['Could not save settings:','Could not save settings:'],
@@ -242,6 +242,7 @@ function mapEmployee(e,i) {
     designation:e.designation || 'Staff',
     shift:e.shift || 'General',
     status:(e.active===0 || e.active===false)?'Inactive':'Active',
+    personType:e.person_type || (e.department==='Unassigned'?'trainee':'staff'),
     phone:e.phone || '', email:e.email || '', color:COLORS[i%COLORS.length]
   };
 }
@@ -267,13 +268,17 @@ function makeLiveRows(employeeRows, dailyRows, officeStart='09:00') {
   });
 }
 function updateDepartmentOptions(rows) {
+  const staffRows=rows.filter(e=>e.personType!=='trainee');
   const depts=[...new Set(rows.map(e=>e.dept).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
-  [['liveDept','All Branches'],['empDept','All Branches'],['recDept','All Branches'],['rptDept','All Branches']].forEach(([id,label])=>{
+  const staffDepts=[...new Set(staffRows.map(e=>e.dept).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  [['liveDept','All Branches'],['recDept','All Branches'],['rptDept','All Branches']].forEach(([id,label])=>{
     const el=document.getElementById(id); if(!el)return;
     const prior=el.value;
     el.innerHTML=`<option value="">${label}</option>`+depts.map(d=>`<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
     if(depts.includes(prior))el.value=prior;
   });
+  const empDeptEl=document.getElementById('empDept');
+  if(empDeptEl){const prior=empDeptEl.value;empDeptEl.innerHTML='<option value="">All Branches</option>'+staffDepts.map(d=>`<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');if(staffDepts.includes(prior))empDeptEl.value=prior;}
   const shifts=[...new Set(liveData.map(r=>r.shift).filter(Boolean))].sort();
   const shiftEl=document.getElementById('liveShift');
   if(shiftEl){const prior=shiftEl.value;shiftEl.innerHTML='<option value="">All Shifts</option>'+shifts.map(v=>`<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');if(shifts.includes(prior))shiftEl.value=prior;}
@@ -580,6 +585,37 @@ function openDashboardChartDetails(personType='staff',groupKind='all',groupValue
   document.getElementById('dashboardChartDetailModal')?.classList.add('open');
 }
 function closeDashboardChartDetails(){document.getElementById('dashboardChartDetailModal')?.classList.remove('open');}
+async function openConnStatusModal(){
+  const modal=document.getElementById('connStatusModal');if(!modal)return;
+  modal.classList.add('open');
+  const body=document.getElementById('connStatusBody');
+  if(body)body.innerHTML='<div style="text-align:center;color:var(--text3);padding:24px">Checking connection…</div>';
+  try{
+    const h=await apiJSON('/api/health');
+    const devs=currentSettings.devices||[];
+    let html=`<div style="margin-bottom:14px;padding:10px 12px;border-radius:8px;background:var(--gray50);display:flex;align-items:center;gap:10px"><span style="font-size:18px">🟢</span><div><div style="font-weight:600">Backend Online</div><div style="font-size:12px;color:var(--text3)">${h.employees||0} employees · ${(h.time||'').slice(0,19).replace('T',' ')} · ${h.mode||'local'} mode</div></div></div>`;
+    html+='<div style="font-weight:600;margin-bottom:8px;font-size:13px">Biometric Devices</div>';
+    html+=devs.map(d=>{
+      const isOnline=d.status==='online';
+      const isAdms=d.adms_sn&&String(d.adms_sn).length>3;
+      const hasErr=d.status==='error';
+      const dot=isOnline?'🟢':isAdms&&!hasErr?'🔵':isAdms&&hasErr?'🟡':'🔴';
+      const statusText=isOnline?'Connected (MDB)':isAdms&&!hasErr?'ADMS Configured':isAdms&&hasErr?'ADMS (not syncing)':'Not configured';
+      const col=isOnline?'var(--green)':isAdms&&!hasErr?'var(--blue)':isAdms&&hasErr?'#d97706':'var(--red)';
+      const catBadge=d.category==='trainee'?'<span style="font-size:10px;padding:1px 5px;border-radius:4px;background:#e0e7ff;color:#3730a3;font-weight:600;margin-left:6px">Trainee</span>':'<span style="font-size:10px;padding:1px 5px;border-radius:4px;background:#f0fdf4;color:#166534;font-weight:600;margin-left:6px">Staff</span>';
+      const snLine=isAdms?`<span style="color:var(--text3)"> · ADMS SN: ${escapeHtml(d.adms_sn)}</span>`:'';
+      return `<div style="padding:9px 12px;border-radius:7px;border:1px solid var(--gray200);margin-bottom:7px;display:flex;align-items:center;justify-content:space-between;gap:8px"><div style="min-width:0"><div style="font-weight:600;font-size:13px">${dot} ${escapeHtml(d.name||'Device')}${catBadge}</div><div style="font-size:11px;margin-top:2px;color:var(--text3)">${escapeHtml(d.model||'ZKTeco')}${snLine}${d.last_sync?` · Last sync: ${d.last_sync.slice(0,16).replace('T',' ')}`:' · Never synced'}</div></div><span style="font-size:12px;font-weight:600;white-space:nowrap;color:${col}">${statusText}</span></div>`;
+    }).join('')||'<div style="color:var(--text3)">No devices configured.</div>';
+    if(body)body.innerHTML=html;
+    // Update topbar dot
+    const dot=document.getElementById('connStatusDot');
+    if(dot)dot.style.background='#22c55e';
+  }catch(e){
+    if(body)body.innerHTML=`<div style="padding:16px;border-radius:8px;background:#fef2f2;color:var(--red)"><strong>Backend Unavailable</strong><div style="margin-top:6px;font-size:13px">${escapeHtml(e.message)}</div></div>`;
+    const dot=document.getElementById('connStatusDot');
+    if(dot)dot.style.background='#ef4444';
+  }
+}
 let viewOnlyPayload=null,viewOnlyRows=[],viewOnlyPage=1,viewOnlyTraineePayload=null,viewOnlyTraineeRows=[],viewOnlyDashboardMode='trainee';
 let viewOnlyReportRows=[],viewOnlyReportRawRows=[],viewOnlyReportPersonType='trainee',viewOnlyReportShift='Morning';
 function setViewOnlyDashboardMode(mode){
@@ -617,18 +653,153 @@ function viewOnlyRowMatches(row,kind,value){
   }
   return false;
 }
+// ── KPI Detail Modal (shared by super_admin and view_only) ───────────────────
+let _kpiRows=[],_kpiPage=1,_kpiSource='viewonly';
+const _KPI_SZ=25;
+
+function openKpiDetailModal(filter){
+  const data=Array.isArray(liveData)?liveData:[];
+  const cat=ptsDashboardMode==='trainee'?'Trainees':'Staff';
+  let rows,title;
+  if(filter==='all'){rows=data.slice();title=`All Active ${cat}`;}
+  else if(filter==='present'){rows=data.filter(r=>{const s=String(r.status||'').toLowerCase();return s==='present'||s==='early arrival'||s==='early_arrival';});title=`Present ${cat}`;}
+  else if(filter==='absent'){rows=data.filter(r=>String(r.status||'').toLowerCase()==='absent');title=`Absent ${cat}`;}
+  else if(filter==='late'){rows=data.filter(r=>String(r.status||'').toLowerCase()==='late');title='Late Arrivals';}
+  else if(filter==='on_leave'){rows=data.filter(r=>{const s=String(r.status||'').toLowerCase();return s==='on leave'||s==='on_leave';});title=`${cat} on Leave`;}
+  else if(filter==='shift_duty'){rows=data.filter(r=>{const s=String(r.status||'').toLowerCase();return s==='shift duty'||s==='shift_duty';});title=`Shift Duty ${cat}`;}
+  else if(filter==='duty_rest'){rows=data.filter(r=>{const s=String(r.status||'').toLowerCase();return s==='duty rest'||s==='duty_rest';});title=`${cat} on Duty Rest`;}
+  else if(filter==='early_arrival'){rows=data.filter(r=>{const s=String(r.status||'').toLowerCase();return s==='early arrival'||s==='early_arrival'||r.arrivalFlag==='Early Arrival';});title='Early Arrivals';}
+  else if(filter==='osd'){rows=data.filter(r=>String(r.status||'').toLowerCase()==='osd');title=`${cat} on OSD`;}
+  else if(filter==='missing_check_in'){rows=data.filter(r=>{const s=String(r.status||'').toLowerCase();return s.includes('missing')&&!s.includes('out');});title='Missing Check-in';}
+  else if(filter==='missing_check_out'){rows=data.filter(r=>r.cin&&r.cin!=='—'&&(r.cout==='Pending'||r.cout==='—'));title='Missing Check-out';}
+  else if(filter==='total_punches'){
+    const punchRows=Array.isArray(recentPunches)?recentPunches:[];
+    const totalPunches=currentDashboard?.total_punches||punchRows.length;
+    if(punchRows.length){
+      _kpiRows=punchRows;_kpiPage=1;_kpiSource='bd_punches';
+      _kpiShowModal(`Recent Punch Log (${punchRows.length} of ${totalPunches.toLocaleString()} total)`);
+    } else {
+      // Today had no punches for this device — fetch recent punches across all dates
+      const devId=ptsDashboardMode==='trainee'?traineeDevId:staffDevId;
+      _kpiRows=[];_kpiPage=1;_kpiSource='bd_punches';
+      _kpiShowModal(`Recent Punch Log (loading… of ${totalPunches.toLocaleString()} total)`);
+      apiJSON('/api/device-punches?'+(devId?`device_id=${devId}&`:'')+'limit=100').then(data=>{
+        const rows=(data.recent_punches||[]).map(r=>({
+          happened_at:r.happened_at,kind:r.kind,badge_number:r.badge_number,
+          emp_name:r.emp_name,department:r.department,source:r.source,employee_id:r.employee_id
+        }));
+        const total=data.total_punches||totalPunches||rows.length;
+        _kpiRows=rows;_kpiPage=1;
+        const titleEl=document.getElementById('viewOnlyDetailTitle');
+        if(titleEl)titleEl.textContent=`Recent Punch Log (${rows.length} of ${total.toLocaleString()} total)`;
+        const badge=document.getElementById('voKpiRecordBadge');
+        if(badge)badge.textContent=`Total Records: ${rows.length.toLocaleString()}`;
+        _kpiRenderPage(1);
+      }).catch(()=>{});
+    }
+    return;
+  }
+  else{rows=data.slice();title=`${cat} Details`;}
+  _kpiRows=rows;_kpiPage=1;_kpiSource='livedata';
+  _kpiShowModal(title);
+}
 function openViewOnlyDetail(kind='all',value=''){
-  if(currentUser?.role!=='view_only')return;
   const rows=viewOnlyRows.filter(row=>viewOnlyRowMatches(row,kind,value));
   const labels={all:'All Active Staff',total:'All Active Staff',present:'Present Staff',absent:'Absent Staff',late:'Late Arrivals',on_leave:'Staff on Leave',osd:'Staff on OSD',osd_permanent:'Staff on Permanent OSD',medical_leave:'Medical Leave',shift_duty:'Shift Duty Staff',duty_rest:'Staff on Duty Rest'};
   let title=kind==='branch'?`Branch: ${value}`:kind==='shift'?`Shift: ${value}`:kind==='hour'?`Check-ins at ${value}:00`:kind==='status'?viewOnlyStatusText(value):labels[value]||'Attendance Details';
+  _kpiRows=rows;_kpiPage=1;_kpiSource='viewonly';
+  _kpiShowModal(title);
+}
+function _kpiShowModal(title){
   const titleEl=document.getElementById('viewOnlyDetailTitle');if(titleEl)titleEl.textContent=title;
-  const meta=document.getElementById('viewOnlyDetailMeta');if(meta)meta.textContent=`Attendance date: ${viewOnlyPayload?.date||'—'} · ${rows.length.toLocaleString()} staff`;
-  const tbody=document.getElementById('viewOnlyDetailTbody');
-  if(tbody)tbody.innerHTML=rows.length?rows.map(r=>`<tr><td>${escapeHtml(r.employee_no||r.employee_id||'—')}</td><td><strong>${escapeHtml(r.name||'')}</strong></td><td>${escapeHtml(r.branch||r.department||'Unassigned')}</td><td>${escapeHtml(r.category||r.designation||'Staff')}</td><td>${escapeHtml(r.shift||'—')}</td><td>${escapeHtml(showTime(r.clock_in))}</td><td>${escapeHtml(showTime(r.clock_out))}</td><td>${statusBadge(viewOnlyStatusText(r.status))}</td></tr>`).join(''):'<tr><td colspan="8" class="access-help">No staff records match this selection.</td></tr>';
+  const badge=document.getElementById('voKpiRecordBadge');if(badge)badge.textContent=`Total Records: ${_kpiRows.length.toLocaleString()}`;
+  const meta=document.getElementById('viewOnlyDetailMeta');
+  if(meta)meta.textContent=_kpiSource==='livedata'?`Date: ${currentDataDate||'—'}`:`Attendance date: ${viewOnlyPayload?.date||'—'}`;
+  const thead=document.getElementById('viewOnlyDetailThead');
+  if(thead){
+    if(_kpiSource==='bd_punches')
+      thead.innerHTML='<tr><th>Sr.</th><th>Date</th><th>Time</th><th>Badge No.</th><th>Name</th><th>Branch / Dept</th><th>Type</th></tr>';
+    else if(_kpiSource==='bd_emp')
+      thead.innerHTML='<tr><th>Sr.</th><th>Badge No.</th><th>Name</th><th>Branch / Dept</th><th>Total Punches</th><th>Last Punch</th><th>Last Type</th></tr>';
+    else
+      thead.innerHTML='<tr><th>Sr.</th><th>Employee No.</th><th>Name</th><th>Branch / Dept</th><th>Shift</th><th>Check In</th><th>Check Out</th><th>Status</th></tr>';
+  }
+  const excelBtn=document.getElementById('voKpiExcelBtn');
+  if(excelBtn)excelBtn.style.display=_kpiSource==='bd_punches'?'':'none';
+  _kpiRenderPage(1);
   document.getElementById('viewOnlyDetailModal')?.classList.add('open');
 }
-function closeViewOnlyDetail(){document.getElementById('viewOnlyDetailModal')?.classList.remove('open');}
+function downloadKpiPunchesExcel(){
+  const rows=_kpiRows;
+  if(!rows||!rows.length){notify('No punch records to export.','error');return;}
+  const columns=[
+    {key:'date',label:'Date'},
+    {key:'time',label:'Time'},
+    {key:'badge_number',label:'Badge No.'},
+    {key:'emp_name',label:'Name'},
+    {key:'department',label:'Department'},
+    {key:'kind',label:'Punch Type'},
+    {key:'source',label:'Source'}
+  ];
+  const flatRows=rows.map(r=>{
+    const dt=String(r.happened_at||'').replace('T',' ');
+    return {date:dt.slice(0,10)||'',time:dt.slice(11,16)||'',badge_number:r.badge_number||'',emp_name:r.emp_name||'',department:r.department||'',kind:r.kind||'',source:r.source||''};
+  });
+  const tag=(currentDataDate||today()).slice(0,10);
+  downloadApGridXlsx('Punch Records — '+tag,columns,flatRows,`punch-records-${tag}.xlsx`);
+}
+function _kpiRenderPage(page){
+  _kpiPage=page;
+  const start=(page-1)*_KPI_SZ;
+  const pageRows=_kpiRows.slice(start,start+_KPI_SZ);
+  const tbody=document.getElementById('viewOnlyDetailTbody');
+  if(tbody){
+    const colspan=(_kpiSource==='bd_punches'||_kpiSource==='bd_emp')?7:8;
+    tbody.innerHTML=pageRows.length?pageRows.map((r,i)=>{
+      const sr=start+i+1;
+      let empNo,name,branch,shift,cin,cout,status;
+      if(_kpiSource==='bd_punches'){
+        const dt=String(r.happened_at||'').replace('T',' ');
+        const date=dt.slice(0,10)||'—',time=dt.slice(11,16)||'—';
+        const kind=r.kind==='IN'||r.kind==='check_in'?'<span style="color:#16a34a;font-weight:600">IN</span>':'<span style="color:#dc2626;font-weight:600">OUT</span>';
+        return `<tr><td class="vo-id">${sr}</td><td class="vo-id">${escapeHtml(date)}</td><td class="vo-id">${escapeHtml(time)}</td><td class="vo-id">${escapeHtml(r.badge_number||'—')}</td><td><strong>${escapeHtml(r.emp_name||'—')}</strong></td><td>${escapeHtml(r.department||'—')}</td><td>${kind}</td></tr>`;
+      }
+      if(_kpiSource==='bd_emp'){
+        const lp=String(r.last_punch||'').replace('T',' ').slice(0,16)||'—';
+        const lk=r.last_kind==='IN'||r.last_kind==='check_in'?'<span style="color:#16a34a;font-weight:600">IN</span>':'<span style="color:#dc2626;font-weight:600">OUT</span>';
+        return `<tr><td class="vo-id">${sr}</td><td class="vo-id">${escapeHtml(r.badge_number||'—')}</td><td><strong>${escapeHtml(r.emp_name||'—')}</strong></td><td>${escapeHtml(r.department||'—')}</td><td style="text-align:center;font-weight:600">${Number(r.total_punches||0).toLocaleString()}</td><td class="vo-id">${escapeHtml(lp)}</td><td>${lk}</td></tr>`;
+      }
+      if(_kpiSource==='livedata'){
+        empNo=String(r.id||r.dbId||'—');name=r.name||'';branch=r.dept||r.department||'Unassigned';
+        shift=r.shift||'—';cin=r.cin||'—';cout=r.cout||'—';status=r.status||'—';
+      }else{
+        empNo=String(r.employee_no||r.employee_id||'—');name=r.name||'';branch=r.branch||r.department||'Unassigned';
+        shift=r.shift||'—';cin=showTime(r.clock_in);cout=showTime(r.clock_out);status=viewOnlyStatusText(r.status);
+      }
+      return `<tr><td class="vo-id">${sr}</td><td class="vo-id">${escapeHtml(empNo)}</td><td><strong>${escapeHtml(name)}</strong></td><td>${escapeHtml(branch)}</td><td>${escapeHtml(shift)}</td><td>${escapeHtml(cin)}</td><td>${escapeHtml(cout)}</td><td>${statusBadge(status)}</td></tr>`;
+    }).join(''):`<tr><td colspan="${colspan}" class="access-help">No records match this selection.</td></tr>`;
+  }
+  _kpiRenderPagination();
+}
+function _kpiRenderPagination(){
+  const total=_kpiRows.length,totalPages=Math.ceil(total/_KPI_SZ)||1;
+  const pag=document.getElementById('voKpiPagination');if(!pag)return;
+  if(totalPages<=1){pag.innerHTML='';return;}
+  const shown=new Set();
+  [1,totalPages,_kpiPage,_kpiPage-1,_kpiPage+1].forEach(p=>{if(p>=1&&p<=totalPages)shown.add(p);});
+  const sorted=[...shown].sort((a,b)=>a-b);
+  let html=`<button class="kpi-pag-btn"${_kpiPage===1?' disabled':''} onclick="_kpiRenderPage(${_kpiPage-1})">‹</button>`;
+  let prev=0;
+  for(const p of sorted){
+    if(p-prev>1)html+='<span class="kpi-pag-ellipsis">…</span>';
+    html+=`<button class="kpi-pag-btn${p===_kpiPage?' active':''}" onclick="_kpiRenderPage(${p})">${p}</button>`;
+    prev=p;
+  }
+  html+=`<button class="kpi-pag-btn"${_kpiPage===totalPages?' disabled':''} onclick="_kpiRenderPage(${_kpiPage+1})">›</button>`;
+  html+=`<span class="kpi-pag-info">${_KPI_SZ} / page</span>`;
+  pag.innerHTML=html;
+}
+function closeViewOnlyDetail(){document.getElementById('viewOnlyDetailModal')?.classList.remove('open');document.getElementById('voKpiPagination').innerHTML='';}
 async function openViewOnlyEmployeeDetail(employeeId){
   const row=viewOnlyRows.find(r=>String(r.employee_id)===String(employeeId));
   if(!row)return;
@@ -737,7 +908,7 @@ async function loadViewOnlyDashboard(dateOverride=''){
   const query=new URLSearchParams({date:selectedDate});if(dashboardShift)query.set('shift',dashboardShift);
   const data=await apiJSON('/api/view-only/dashboard?'+query.toString());
   viewOnlyPayload=data;viewOnlyRows=Array.isArray(data.attendance)?data.attendance:[];currentDataDate=data.date||selectedDate;
-  if(data.devices){currentSettings.devices=data.devices;currentSettings.active_device_id=data.active_device_id;renderDeviceUI(data.devices,data.active_device_id);}
+  if(data.devices){currentSettings.devices=data.devices;currentSettings.active_device_id=data.active_device_id;}
   ['viewOnlyDate','liveDate','ptsLiveDate'].forEach(id=>{const el=document.getElementById(id);if(el){el.max=today();el.value=currentDataDate;}});
   const m=data.metrics||{},am=data.attendance_metrics||{};
   const put=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=Number(value||0).toLocaleString();};
@@ -967,72 +1138,80 @@ async function loadRealData(forceDate=false) {
       await loadViewOnlyDashboard(selected);
       return;
     }
-    const shift=document.getElementById('staffDashboardShift')?.value||'';
-    const dashboardDateEl=document.getElementById('staffDashboardDate');
-    // Let backend return MAX(work_date) on first load — don't force yesterday if user hasn't picked a date
-    const preferredDate=userSelectedDate
-      ?(document.getElementById('liveDate')?.value||dashboardDateEl?.value||null)
-      :(dashboardDateEl?.value||null);
-    const q=new URLSearchParams();if(preferredDate)q.set('date',preferredDate);if(shift)q.set('shift',shift);
-    const health=await apiJSON('/api/health');
-    const selectedDash=await apiJSON('/api/dashboard'+(q.toString()?'?'+q.toString():''));
+    // ── Global data: health, settings, employees ──────────────────────────
+    await apiJSON('/api/health');
     await loadAccessSettings();
     const employeeRows=await fetchAllPages('/api/employees');
     if(!employeeRows.length)throw new Error('No employee records were returned by the database.');
     employees.splice(0,employees.length,...employeeRows.map(mapEmployee));
-    currentDataDate=selectedDash.date||previousDay();
+
+    const allDevs=currentSettings.devices||[];
+    const globalActiveId=currentSettings.active_device_id;
+
+    // ── First load: auto-select default staff & trainee devices ─────────
+    if(!dashTabAutoSwitched){
+      dashTabAutoSwitched=true;
+      ptsDashboardMode='staff';
+      const t=document.getElementById('ptsModeTrainee'),s=document.getElementById('ptsModeStaff');
+      if(t){t.classList.remove('active');t.setAttribute('aria-selected','false');}
+      if(s){s.classList.add('active');s.setAttribute('aria-selected','true');}
+      // Auto-select: first online staff device, first online trainee device
+      const pickDev=(cat,prefer)=>{
+        const devs=allDevs.filter(d=>String(d.category||'staff')===cat);
+        return devs.find(d=>d.id===prefer)||devs.find(d=>d.status==='online')||devs.find(d=>d.status==='adms')||devs[0]||null;
+      };
+      const autoStaff=pickDev('staff',globalActiveId);
+      const autoTrainee=pickDev('trainee',null);
+      if(autoStaff){staffDevId=autoStaff.id;await loadForDevice(autoStaff.id);}
+      else renderDashForMode();
+      if(autoTrainee){traineeDevId=autoTrainee.id;loadForDevice(autoTrainee.id).catch(()=>{});}
+    } else {
+      // ── Periodic refresh: reload whichever tabs are active ───────────────
+      if(staffDevId)await loadForDevice(staffDevId);
+      if(traineeDevId)await loadForDevice(traineeDevId);
+    }
+
+    // ── Update date fields from whatever date loadForDevice resolved ──────
+    const resolvedDate=currentDataDate||previousDay();
     if(!userSelectedDate){
-      const dateEl=document.getElementById('liveDate');if(dateEl)dateEl.value=currentDataDate;
-      const dashDateEl=document.getElementById('staffDashboardDate');if(dashDateEl)dashDateEl.value=currentDataDate;
-    }else{
-      const dashDateEl=document.getElementById('staffDashboardDate');if(dashDateEl)dashDateEl.value=currentDataDate;
+      const dateEl=document.getElementById('liveDate');if(dateEl)dateEl.value=resolvedDate;
+      const dashDateEl=document.getElementById('staffDashboardDate');if(dashDateEl)dashDateEl.value=resolvedDate;
     }
-    const liveDate=document.getElementById('liveDate');if(liveDate&&!liveDate.value)liveDate.value=currentDataDate;
-    currentDashboard=selectedDash;
-    const dailyRows=await fetchAllPages('/api/attendance',{date:currentDataDate});
-    liveData.splice(0,liveData.length,...makeLiveRows(employees,dailyRows,(currentSettings.office_start||'09:00')));
-    const osdIds=new Set((selectedDash.osd_employee_ids||[]).map(String));
-    const osdPermanentIds=new Set((selectedDash.osd_permanent_employee_ids||[]).map(String));
-    const medicalIds=new Set((selectedDash.medical_leave_employee_ids||[]).map(String));
-    const dutyRestIds=new Set((selectedDash.duty_rest_employee_ids||[]).map(String));
-    liveData.forEach(row=>{
-      const id=String(row.dbId);
-      if(osdIds.has(id)){
-        row.status='Present';row.source=osdPermanentIds.has(id)?'approved_osd_permanent':'approved_osd';
-        row.lateStr='OSD';row.cin=row.cin||'—';row.cout=row.cout||'—';
-      }else if(dutyRestIds.has(id)){
-        row.status='Duty Rest';row.source='approved_duty_rest';
-      }else if(medicalIds.has(id)){
-        row.status='On Leave';row.source='approved_medical_leave';
-      }else if(['shift_duty','duty','on_duty'].includes(String(row.status||'').toLowerCase().replaceAll(' ','_'))){
-        row.status='Shift Duty';
-      }
-    });
-    recentPunches=selectedDash.recent||[];
+    const liveDate=document.getElementById('liveDate');if(liveDate&&!liveDate.value)liveDate.value=resolvedDate;
+
     updateDepartmentOptions(employees);
-    updateKpis(selectedDash.metrics||{},selectedDash.departments||[]);
-    updateDonut();
-    buildDashboard(); renderLive(); renderEmployees();
-    const ptsDate=document.getElementById('ptsDashboardDate');if(ptsDate&&!ptsDate.value)ptsDate.value=currentDataDate;
-    if(ptsDashboardMode==='trainee')loadPtsDashboard();
+    renderLive(); renderEmployees();
+    const ptsDate=document.getElementById('ptsDashboardDate');if(ptsDate&&!ptsDate.value)ptsDate.value=resolvedDate;
     if(document.getElementById('screen-live')?.classList.contains('active')&&liveAttendanceMode==='trainee')loadPtsLiveAttendance();
-    const badge=document.querySelector('.demo-badge');
-    if(badge){
-      const dev=selectedDash.device||{};
-      if(dev.status==='online') {badge.style.background='#dcfce7';badge.style.borderColor='#86efac';badge.style.color='#166534';badge.textContent=`🟢 Live MDB data · ${currentDataDate} · Last sync ${dev.last_sync||'just now'}`;}
-      else {
+
+    // ── Connection status dot: green = backend ok, yellow = device error ─────
+    const connDot=document.getElementById('connStatusDot');
+    if(connDot)connDot.style.background='#22c55e';
+    // ── Badge: hide when things are working, show only on device issues ───────
+    const activeDash=ptsDashboardMode==='trainee'?traineeDashData:staffDashData;
+    const badge=document.getElementById('connDemoBadge');
+    if(badge&&activeDash){
+      const dev=activeDash.device||{};
+      if(dev.status==='online'||!dev.name){badge.style.display='none';}
+      else{
         const broken=['missing_file','stale_source','error'].includes(dev.status);
-        badge.style.background=broken?'#fee2e2':'#fef3c7';badge.style.borderColor=broken?'#fecaca':'#fcd34d';badge.style.color=broken?'#991b1b':'#92400e';
-        badge.textContent=`📚 Stored data · ${currentDataDate} · Last MDB sync ${dev.last_sync||'never'}`;
+        badge.style.display='';badge.style.background=broken?'#fee2e2':'#fef3c7';
+        badge.style.borderColor=broken?'#fecaca':'#fcd34d';badge.style.color=broken?'#991b1b':'#92400e';
+        const totalPunch=activeDash.total_punches??0;
+        badge.textContent=`📡 ${escapeHtml(dev.name||'Device')} · ${totalPunch.toLocaleString()} records`;
+        if(connDot)connDot.style.background=broken?'#ef4444':'#f59e0b';
       }
-    }
-    const sub=document.querySelector('#screen-dashboard .page-sub'); if(sub)sub.innerHTML=`Attendance overview — <strong>${escapeHtml(currentDataDate)}</strong> · ${devText(selectedDash.device)}`;
-    const empSub=document.querySelector('#screen-employees .page-sub');if(empSub)empSub.textContent=`${employees.length} PTS staff from the attendance database`;
-    const liveSub=document.querySelector('#screen-live .page-sub');if(liveSub)liveSub.textContent=`Staff and trainee attendance for ${currentDataDate} · refreshes automatically`;
+    }else if(badge)badge.style.display='none';
+    const sub=document.querySelector('#screen-dashboard .page-sub');
+    if(sub&&activeDash)sub.innerHTML=`Attendance overview — <strong>${escapeHtml(resolvedDate)}</strong> · ${devText(activeDash.device)}`;
+    const empSub=document.querySelector('#screen-employees .page-sub');
+    if(empSub){const sc=employees.filter(e=>e.personType!=='trainee').length;empSub.textContent=`${sc} staff from the attendance database`;}
+    const liveSub=document.querySelector('#screen-live .page-sub');if(liveSub)liveSub.textContent=`Staff and trainee attendance for ${resolvedDate} · refreshes automatically`;
     await loadHistoryForRange(false);
   } catch(e) {
-    const badge=document.querySelector('.demo-badge');
-    if(badge){badge.style.background='#fee2e2';badge.style.borderColor='#fecaca';badge.style.color='#991b1b';badge.textContent='⚠ Backend unavailable — sample preview';}
+    const badge=document.getElementById('connDemoBadge');
+    if(badge){badge.style.display='';badge.style.background='#fee2e2';badge.style.borderColor='#fecaca';badge.style.color='#991b1b';badge.textContent='⚠ Backend unavailable';}
+    const connDot=document.getElementById('connStatusDot');if(connDot)connDot.style.background='#ef4444';
     console.warn('AttendPro backend unavailable:',e.message);
   } finally {
     realLoading=false;
@@ -1081,7 +1260,13 @@ setInterval(updateClock,1000);updateClock();
 
 
 // ── PTC LAHORE / MANAWAN TRAINEE + STAFF WORKSPACE ─────────────────────────
-let ptsDashboardMode='trainee';
+let ptsDashboardMode='staff';
+let dashTabAutoSwitched=false;
+// Independent device selection per tab
+let staffDashData=null, traineeDashData=null;
+let staffLiveRows=[], traineeLiveRows=[];
+let staffDevId=null, traineeDevId=null;
+let cachedDailyRows=[], cachedDailyDate='';
 let ptsTraineeRows=[];
 let editingPtsTraineeId=null;
 let ptsCurrentRecordType='leave',ptsCurrentPersonType='trainee';
@@ -1092,14 +1277,75 @@ function setPtsDashboardMode(mode){
   if(currentUser?.role==='view_only')return;
   ptsDashboardMode=mode==='staff'?'staff':'trainee';
   const trainee=ptsDashboardMode==='trainee';
-  const traineePanel=document.getElementById('ptsTraineeDashboard');
-  const staffPanel=document.getElementById('ptsStaffDashboard');
-  if(traineePanel)traineePanel.style.display=trainee?'block':'none';
-  if(staffPanel)staffPanel.style.display=trainee?'none':'block';
   const t=document.getElementById('ptsModeTrainee'),s=document.getElementById('ptsModeStaff');
   if(t){t.classList.toggle('active',trainee);t.setAttribute('aria-selected',String(trainee));}
   if(s){s.classList.toggle('active',!trainee);s.setAttribute('aria-selected',String(!trainee));}
-  if(trainee)loadPtsDashboard();
+  // Re-render from this tab's own data store
+  renderDashForMode();
+  // Device strip shows only this category's devices
+  renderDeviceUI(currentSettings.devices||[],trainee?traineeDevId:staffDevId);
+}
+// Re-render dashboard KPIs/donut/table from the current tab's stored data
+function renderDashForMode(){
+  const isTrainee=ptsDashboardMode==='trainee';
+  const data=isTrainee?traineeDashData:staffDashData;
+  const rows=isTrainee?traineeLiveRows:staffLiveRows;
+  const lbl=document.getElementById('kpiTotalLabel'),sub=document.getElementById('kpiTotalSub');
+  if(lbl)lbl.textContent=isTrainee?'Total Trainees':'Total Staff';
+  if(sub)sub.textContent=isTrainee?'Click to view all trainees':'Click to view all staff';
+  if(!data){
+    // No device selected yet — clear all KPI numbers and show prompt
+    updateKpis({},{});updateDonut();
+    ['kpiPresent','kpiAbsent','kpiLate','kpiLeave','kpiOsd','kpiDutyRest','kpiTotalPunches'].forEach(id=>{
+      const el=document.getElementById(id);if(el)el.textContent='—';
+    });
+    const totalEl=document.getElementById('kpiTotal');if(totalEl)totalEl.textContent='—';
+    const tbody=document.getElementById('deptSummaryBody');
+    if(tbody)tbody.innerHTML='<tr><td colspan="9" style="color:var(--text3);text-align:center;padding:24px;font-size:13px">Select a device from <strong>Connected Biometric Devices</strong> below to view data.</td></tr>';
+    return;
+  }
+  currentDashboard=data;
+  currentDataDate=data.date||currentDataDate;
+  liveData.splice(0,liveData.length,...rows);
+  recentPunches=data.recent||[];
+  const tpEl=document.getElementById('kpiTotalPunches');if(tpEl)tpEl.textContent=(data.total_punches??'—').toLocaleString();
+  updateKpis(data.metrics||{},data.departments||[]);
+  updateDonut();buildDashboard();
+}
+// Load dashboard data for a specific device (keeps other tab's data intact)
+async function loadForDevice(deviceId){
+  if(!employees.length)return null;
+  const shift=document.getElementById('staffDashboardShift')?.value||'';
+  const dateVal=document.getElementById('staffDashboardDate')?.value||currentDataDate||null;
+  const q=new URLSearchParams({device_id:String(deviceId)});
+  if(dateVal)q.set('date',dateVal);if(shift)q.set('shift',shift);
+  const dash=await apiJSON('/api/dashboard?'+q.toString());
+  const cat=dash.active_device_category||'staff';
+  // Fetch or reuse daily attendance rows (global, not device-specific)
+  if(dash.date!==cachedDailyDate){
+    cachedDailyRows=await fetchAllPages('/api/attendance',{date:dash.date});
+    cachedDailyDate=dash.date;
+  }
+  // Build liveRows: filter to device-specific employees (from backend response)
+  const devEmpSet=dash.device_employee_ids?.length?new Set(dash.device_employee_ids.map(String)):null;
+  let rows=makeLiveRows(employees,cachedDailyRows,currentSettings.office_start||'09:00')
+    .filter(r=>devEmpSet?devEmpSet.has(String(r.dbId)):(r.personType||'staff')===cat);
+  // Apply OSD/leave/duty-rest overrides
+  const osdIds=new Set((dash.osd_employee_ids||[]).map(String));
+  const osdPermIds=new Set((dash.osd_permanent_employee_ids||[]).map(String));
+  const medIds=new Set((dash.medical_leave_employee_ids||[]).map(String));
+  const drIds=new Set((dash.duty_rest_employee_ids||[]).map(String));
+  rows.forEach(row=>{
+    const id=String(row.dbId);
+    if(osdIds.has(id)){row.status='Present';row.source=osdPermIds.has(id)?'approved_osd_permanent':'approved_osd';row.lateStr='OSD';row.cin=row.cin||'—';row.cout=row.cout||'—';}
+    else if(drIds.has(id)){row.status='Duty Rest';row.source='approved_duty_rest';}
+    else if(medIds.has(id)){row.status='On Leave';row.source='approved_medical_leave';}
+  });
+  if(cat==='staff'){staffDashData=dash;staffDevId=deviceId;staffLiveRows=rows;}
+  else{traineeDashData=dash;traineeDevId=deviceId;traineeLiveRows=rows;}
+  // If current tab matches this device's category, re-render immediately
+  if(cat===ptsDashboardMode)renderDashForMode();
+  return cat;
 }
 async function loadPtsDashboard(){
   const dateEl=document.getElementById('ptsDashboardDate'),shiftEl=document.getElementById('ptsShiftSelect');
@@ -1107,7 +1353,7 @@ async function loadPtsDashboard(){
   const date=(dateEl&&dateEl.value)||currentDataDate||previousDay(),shift=(shiftEl&&shiftEl.value)||'Morning';
   const status=document.getElementById('ptsTraineeDataStatus');
   const heading=document.getElementById('ptsShiftHeading');if(heading)heading.textContent=shift;
-  if(status)status.textContent='Loading Manawan trainee data…';
+  if(status)status.textContent='Loading trainee data…';
   try{
     const data=await apiJSON('/api/pts/dashboard?'+new URLSearchParams({date,shift}).toString());
     currentPtsDashboardData=data;
@@ -1130,7 +1376,7 @@ async function loadPtsDashboard(){
     const activityBody=document.getElementById('ptsRecentActivityTbody');
     const activity=data.live_activity||[];
     if(activityBody)activityBody.innerHTML=activity.length?activity.map(r=>`<tr><td><strong>${escapeHtml(r.name||'')}</strong><div class="access-help">${escapeHtml(r.employee_no||'')}</div></td><td>${escapeHtml(r.course_name||'—')} / ${escapeHtml(r.platoon||'—')}</td><td>${escapeHtml(r.check_in||'—')}</td><td>${escapeHtml(r.check_out||'—')}</td><td>${ptsStatusBadge(r.status)}</td></tr>`).join(''):'<tr><td colspan="5">No trainee attendance activity recorded for this date and shift.</td></tr>';
-    if(status)status.textContent=data.data_ready?`${m.active_enrolled||0} active trainees · ${m.attendance_records||0} attendance records`:'No Manawan trainee roster imported yet · counts are correctly shown as zero.';
+    if(status)status.textContent=data.data_ready?`${m.active_enrolled||0} active trainees · ${m.attendance_records||0} attendance records`:'No trainee roster imported yet · counts are correctly shown as zero.';
   }catch(e){if(status)status.textContent='Trainee data unavailable: '+englishMessage(e.message);console.warn('PTC trainee dashboard:',e.message);}
 }
 async function removePtsDemoCourse(){
@@ -1225,7 +1471,7 @@ async function loadPtsAttendance(){
     if(currentUser?.role==='view_only'){
       body.innerHTML=rows.length?rows.map(r=>`<tr><td><strong>${escapeHtml(r.employee_no||'')}</strong></td><td>${escapeHtml(r.name||'')}</td><td>${escapeHtml(r.course_name||'—')}</td><td>${escapeHtml(r.platoon||'—')}</td><td>${ptsStatusBadge(r.attendance_status||'not_marked')}</td><td>${escapeHtml(r.check_in||'—')}</td><td>${escapeHtml(r.check_out||'—')}</td><td>Read only</td></tr>`).join(''):'<tr><td colspan="8">No active trainees found.</td></tr>';
     }else{
-      body.innerHTML=rows.length?rows.map(r=>`<tr data-pts-attendance-row="${Number(r.id)}"><td><strong>${escapeHtml(r.employee_no)}</strong></td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.course_name||'—')}</td><td>${escapeHtml(r.platoon||'—')}</td><td><select class="form-input pts-attendance-status" id="ptsAttendanceStatus_${Number(r.id)}"><option value="">Not Marked</option><option value="present" ${r.attendance_status==='present'?'selected':''}>Present</option><option value="absent" ${r.attendance_status==='absent'?'selected':''}>Absent</option><option value="late" ${r.attendance_status==='late'?'selected':''}>Late</option><option value="early_arrival" ${r.attendance_status==='early_arrival'?'selected':''}>Early Arrival</option><option value="leave" ${r.attendance_status==='leave'?'selected':''}>Leave</option><option value="outdoor_leave" ${r.attendance_status==='outdoor_leave'?'selected':''}>Outdoor Leave</option><option value="osd" ${r.attendance_status==='osd'?'selected':''}>OSD</option><option value="medical_rest" ${r.attendance_status==='medical_rest'?'selected':''}>Medical Rest</option><option value="long_weekend" ${r.attendance_status==='long_weekend'?'selected':''}>Long Weekend</option></select></td><td><input class="form-input pts-attendance-time" id="ptsAttendanceIn_${Number(r.id)}" type="time" value="${escapeHtml(r.check_in||'')}"></td><td><input class="form-input pts-attendance-time" id="ptsAttendanceOut_${Number(r.id)}" type="time" value="${escapeHtml(r.check_out||'')}"></td><td><button class="btn btn-outline btn-sm" data-permission="attendance_edit" onclick="savePtsAttendanceRow(${Number(r.id)})">Save</button></td></tr>`).join(''):'<tr><td colspan="8">No active trainees found. Import the Manawan trainee roster first.</td></tr>';
+      body.innerHTML=rows.length?rows.map(r=>`<tr data-pts-attendance-row="${Number(r.id)}"><td><strong>${escapeHtml(r.employee_no)}</strong></td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.course_name||'—')}</td><td>${escapeHtml(r.platoon||'—')}</td><td><select class="form-input pts-attendance-status" id="ptsAttendanceStatus_${Number(r.id)}"><option value="">Not Marked</option><option value="present" ${r.attendance_status==='present'?'selected':''}>Present</option><option value="absent" ${r.attendance_status==='absent'?'selected':''}>Absent</option><option value="late" ${r.attendance_status==='late'?'selected':''}>Late</option><option value="early_arrival" ${r.attendance_status==='early_arrival'?'selected':''}>Early Arrival</option><option value="leave" ${r.attendance_status==='leave'?'selected':''}>Leave</option><option value="outdoor_leave" ${r.attendance_status==='outdoor_leave'?'selected':''}>Outdoor Leave</option><option value="osd" ${r.attendance_status==='osd'?'selected':''}>OSD</option><option value="medical_rest" ${r.attendance_status==='medical_rest'?'selected':''}>Medical Rest</option><option value="long_weekend" ${r.attendance_status==='long_weekend'?'selected':''}>Long Weekend</option></select></td><td><input class="form-input pts-attendance-time" id="ptsAttendanceIn_${Number(r.id)}" type="time" value="${escapeHtml(r.check_in||'')}"></td><td><input class="form-input pts-attendance-time" id="ptsAttendanceOut_${Number(r.id)}" type="time" value="${escapeHtml(r.check_out||'')}"></td><td><button class="btn btn-outline btn-sm" data-permission="attendance_edit" onclick="savePtsAttendanceRow(${Number(r.id)})">Save</button></td></tr>`).join(''):'<tr><td colspan="8">No active trainees found. Import the trainee roster first.</td></tr>';
     }
     applyRolePermissions();
   }catch(e){if(body)body.innerHTML=`<tr><td colspan="8">${escapeHtml(englishMessage(e.message))}</td></tr>`;}
@@ -1287,15 +1533,36 @@ function renderPtsTrainees(){
   const q=(document.getElementById('ptsTraineeSearch')?.value||'').trim().toLowerCase();
   const status=document.getElementById('ptsTraineeStatus')?.value||'';
   const rows=ptsTraineeRows.filter(r=>(!q||[r.employee_no,r.name,r.father_name,r.course_name].some(v=>String(v||'').toLowerCase().includes(q)))&&(!status||r.status===status));
-  body.innerHTML=rows.length?rows.map((r,i)=>`<tr><td>${i+1}</td><td><strong>${escapeHtml(r.employee_no)}</strong></td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.father_name||'—')}</td><td>${escapeHtml(r.course_name||'—')}</td><td>${escapeHtml(r.platoon||'—')}</td><td><span class=”badge ${r.status==='active'?'b-green':r.status==='repatriated'?'b-amber':'b-gray'}”>${escapeHtml(r.status||'active')}</span></td><td><div class=”access-actions”><button class=”btn btn-outline btn-sm” data-permission=”attendance_edit” onclick=”openPtsTraineeModal(${Number(r.id)})”>Edit</button><button class=”btn btn-outline btn-sm” style=”color:var(--c-red,#dc2626)” data-permission=”super_admin” onclick=”deletePtsTrainee(${Number(r.id)},${JSON.stringify(escapeHtml(r.name))})”>Delete</button></div></td></tr>`).join(''):'<tr><td colspan=”8”>No Manawan trainees found. Use “Add Trainee” to create the first roster entry.</td></tr>';
+  body.innerHTML=rows.length?rows.map((r,i)=>`<tr><td>${i+1}</td><td><strong>${escapeHtml(r.employee_no)}</strong></td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.father_name||'—')}</td><td>${escapeHtml(r.course_name||'—')}</td><td>${escapeHtml(r.platoon||'—')}</td><td><span class=”badge ${r.status==='active'?'b-green':r.status==='repatriated'?'b-amber':'b-gray'}”>${escapeHtml(r.status||'active')}</span></td><td><div class=”access-actions”><button class=”btn btn-outline btn-sm” data-permission=”attendance_edit” data-tid=”${Number(r.id)}” onclick=”openPtsTraineeModal(Number(this.dataset.tid))”>Edit</button><button class=”btn btn-outline btn-sm” style=”color:var(--c-red,#dc2626)” data-permission=”super_admin” data-tid=”${Number(r.id)}” data-tname=”${escapeHtml(r.name)}” onclick=”deletePtsTrainee(Number(this.dataset.tid),this.dataset.tname)”>Delete</button></div></td></tr>`).join(''):'<tr><td colspan=”8”>No trainees found. Use “Add Trainee” to create the first roster entry.</td></tr>';
   applyRolePermissions();
 }
-function openPtsTraineeModal(id=null){if(!roleAllowed('attendance_edit')){notify('Supervisor or Super Admin permission is required.','error');return;}const f=document.getElementById('ptsTraineeForm');if(f)f.reset();editingPtsTraineeId=id===null?null:Number(id);const row=editingPtsTraineeId?ptsTraineeRows.find(x=>Number(x.id)===editingPtsTraineeId):null;document.getElementById('ptsTraineeModal').querySelector('.modal-title').textContent=row?'Edit Manawan Trainee':'Add Manawan Trainee';if(row){document.getElementById('ptsTraineeEmployeeNo').value=row.employee_no||'';document.getElementById('ptsTraineeName').value=row.name||'';document.getElementById('ptsTraineeFatherName').value=row.father_name||'';document.getElementById('ptsTraineeCourse').value=row.course_name||'';document.getElementById('ptsTraineePlatoon').value=row.platoon||'';document.getElementById('ptsTraineeStart').value=String(row.course_start_date||'').slice(0,10);document.getElementById('ptsTraineeEnd').value=String(row.course_end_date||'').slice(0,10);document.getElementById('ptsTraineeStatusForm').value=row.status||'active';}document.getElementById('ptsTraineeModal')?.classList.add('open');}
+function openPtsTraineeModal(id=null){
+  if(!roleAllowed('attendance_edit')){notify('Supervisor or Super Admin permission is required.','error');return;}
+  try{
+    const f=document.getElementById('ptsTraineeForm');if(f)f.reset();
+    editingPtsTraineeId=id===null?null:Number(id);
+    const row=editingPtsTraineeId?ptsTraineeRows.find(x=>Number(x.id)===editingPtsTraineeId):null;
+    const modal=document.getElementById('ptsTraineeModal');
+    if(!modal){notify('Edit form not found. Please refresh the page.','error');return;}
+    modal.querySelector('.modal-title').textContent=row?'Edit Trainee':'Add Trainee';
+    if(row){
+      document.getElementById('ptsTraineeEmployeeNo').value=row.employee_no||'';
+      document.getElementById('ptsTraineeName').value=row.name||'';
+      document.getElementById('ptsTraineeFatherName').value=row.father_name||'';
+      document.getElementById('ptsTraineeCourse').value=row.course_name||'';
+      document.getElementById('ptsTraineePlatoon').value=row.platoon||'';
+      document.getElementById('ptsTraineeStart').value=String(row.course_start_date||'').slice(0,10);
+      document.getElementById('ptsTraineeEnd').value=String(row.course_end_date||'').slice(0,10);
+      document.getElementById('ptsTraineeStatusForm').value=row.status||'active';
+    }
+    modal.classList.add('open');
+  }catch(e){notify('Could not open edit form: '+e.message,'error');}
+}
 function closePtsTraineeModal(){editingPtsTraineeId=null;document.getElementById('ptsTraineeModal')?.classList.remove('open');}
 async function savePtsTrainee(event){
   event.preventDefault();
   const payload={employee_no:document.getElementById('ptsTraineeEmployeeNo').value.trim(),name:document.getElementById('ptsTraineeName').value.trim(),father_name:document.getElementById('ptsTraineeFatherName').value.trim(),course_name:document.getElementById('ptsTraineeCourse').value.trim(),platoon:document.getElementById('ptsTraineePlatoon').value.trim(),course_start_date:document.getElementById('ptsTraineeStart').value||null,course_end_date:document.getElementById('ptsTraineeEnd').value||null,status:document.getElementById('ptsTraineeStatusForm').value};
-  try{await apiJSON(editingPtsTraineeId?'/api/pts/trainees/'+editingPtsTraineeId:'/api/pts/trainees',{method:editingPtsTraineeId?'PATCH':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});closePtsTraineeModal();notify('Manawan trainee saved successfully.','success');await loadPtsTrainees();await loadPtsDashboard();}
+  try{await apiJSON(editingPtsTraineeId?'/api/pts/trainees/'+editingPtsTraineeId:'/api/pts/trainees',{method:editingPtsTraineeId?'PATCH':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});closePtsTraineeModal();notify('Trainee saved successfully.','success');await loadPtsTrainees();await loadPtsDashboard();}
   catch(e){notify('Could not save trainee: '+e.message,'error');}
 }
 async function deletePtsTrainee(id,name){if(!confirm(`Delete trainee "${name}"? This cannot be undone.`))return;try{await apiJSON('/api/pts/trainees/'+id,{method:'DELETE'});notify('Trainee deleted.','success');await loadPtsTrainees();await loadPtsDashboard();}catch(e){notify('Delete failed: '+e.message,'error');}}
@@ -1306,7 +1573,8 @@ async function loadPtsRecords(recordType,personType,viewFilter=''){
     'osd_permission-trainee':'ptsTraineeOsdPermissionTbody',
     'leave-staff':'ptsStaffLeaveTbody','osd_permission-staff':'ptsStaffOsdPermissionTbody',
     'osd-staff':'ptsStaffOsdTbody','osd_permanent-staff':'ptsStaffOsdPermanentTbody',
-    'duty_rest-staff':'ptsDutyRestTbody'
+    'duty_rest-staff':'ptsDutyRestTbody',
+    'duty_rest-trainee':'ptsTraineeDutyRestTbody'
   };
   const pageKey=viewFilter==='osd_permission'?`osd_permission-${personType}`:`${recordType}-${personType}`;
   const body=document.getElementById(idMap[pageKey]);
@@ -1470,7 +1738,7 @@ async function openPtsRecordModal(recordType,personType,globalLeave=false){
   const typeWrap=document.getElementById('ptsRecordPersonTypeWrap');
   if(typeWrap)typeWrap.style.display=globalLeave?'block':'none';
   const personTypeSelect=document.getElementById('ptsRecordPersonTypeSelect');if(personTypeSelect)personTypeSelect.value=personType;
-  document.getElementById('ptsRecordModalTitle').textContent=recordType==='duty_rest'?'Add Staff Duty Rest':isPermanent?'Add Permanent Staff OSD':`${isTrainee?'Trainee':'Staff'} ${isLeave?'Leave':'OSD / Permission'}`;
+  document.getElementById('ptsRecordModalTitle').textContent=recordType==='duty_rest'?`Add ${isTrainee?'Trainee':'Staff'} Duty Rest`:isPermanent?'Add Permanent Staff OSD':`${isTrainee?'Trainee':'Staff'} ${isLeave?'Leave':'OSD / Permission'}`;
   ['ptsRecordCourseWrap','ptsRecordPlatoonWrap'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display=isTrainee?'block':'none';});
   ['ptsRecordCategoryWrap','ptsRecordBranchWrap'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display=isTrainee?'none':'block';});
   document.getElementById('ptsRecordLeaveTypeWrap').style.display=isLeave?'block':'none';
@@ -1499,7 +1767,7 @@ async function savePtsRecord(event){
 
 // ── NAVIGATION ──────────────────────────────────────────────────────────────
 function showScreen(name,el){
-  if(currentUser?.role==='view_only'&&!new Set(['dashboard','live','trainees','pts-trainee-attendance','employees','pts-trainee-leave','pts-trainee-osd','pts-trainee-osd-permission','pts-staff-osd','pts-staff-osd-permission','pts-staff-leave','pts-staff-osd-permanent','pts-duty-rest','leave','records','discrepancies','reports']).has(name)){notify('This system page is reserved for administrators.','error');return;}
+  if(currentUser?.role==='view_only'&&!new Set(['dashboard','live','trainees','pts-trainee-attendance','employees','pts-trainee-leave','pts-trainee-osd','pts-trainee-osd-permission','pts-trainee-duty-rest','pts-staff-osd','pts-staff-osd-permission','pts-staff-leave','pts-staff-osd-permanent','pts-duty-rest','leave','records','discrepancies','reports']).has(name)){notify('This system page is reserved for administrators.','error');return;}
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   const screen=document.getElementById('screen-'+name);if(!screen)return;
@@ -1519,7 +1787,7 @@ function showScreen(name,el){
   if(name==='pts-duty-rest')loadPtsRecords('duty_rest','staff');
   if(name==='leave')loadLeaveManagement();
   if(name==='reports')loadTraineeReportDefaults();
-  if(name==='dashboard'&&ptsDashboardMode==='trainee'&&currentUser?.role!=='view_only')loadPtsDashboard();
+  // PTS trainee course data not shown on main dashboard
   if(name==='settings'){loadApConfig();}
 }
 function setLiveFilter(s){document.getElementById('liveStatus').value=s;renderLive()}
@@ -1578,6 +1846,7 @@ function renderEmployees(){
   const dept=document.getElementById('empDept').value;
   const status=document.getElementById('empStatus').value;
   const data=employees.filter(e=>{
+    if(e.personType==='trainee')return false;
     if(search&&!e.name.toLowerCase().includes(search)&&!e.id.toLowerCase().includes(search)&&!String(e.dept||'').toLowerCase().includes(search))return false;
     if(dept&&e.dept!==dept)return false;
     if(status&&e.status!==status)return false;
@@ -1800,13 +2069,13 @@ function buildDashboard(){
   const recent=document.getElementById('recentActivity');
   if(recent){
     const filteredPunches=recentPunches.filter(p=>!selected||selected==='All Shifts'||selectedIds.has(String(p.employee_id)));
-    const rows=filteredPunches.length?filteredPunches.slice().sort((a,b)=>String(b.happened_at).localeCompare(String(a.happened_at))).slice(0,8).map(p=>{
+    const rows=filteredPunches.length?filteredPunches.slice().sort((a,b)=>String(b.happened_at).localeCompare(String(a.happened_at))).slice(0,20).map(p=>{
       const kind=String(p.kind||'CHECK').toUpperCase();
       const employee=employees.find(e=>String(e.dbId)===String(p.employee_id))||{};
       const name=p.name||employee.name||p.badge_number||'Unmapped employee';
       const dept=p.department||employee.dept||'Unassigned';
       return `<tr><td><div style="display:flex;align-items:center;gap:6px">${avEl({color:employee.color||COLORS[0],name},24)}<span>${escapeHtml(name)}</span></div></td><td><span class="badge b-blue" style="font-size:10px">${escapeHtml(kind)}</span></td><td style="font-family:monospace;font-size:12px">${showTime(p.happened_at)}</td><td style="font-size:12px">${escapeHtml(dept)}</td><td>${statusBadge(kind==='IN'?'Present':kind==='OUT'?'Present':'Recorded')}</td></tr>`;
-    }):selectedRows.filter(r=>r.cin!=='—').slice(0,8).map(r=>`<tr><td><div style="display:flex;align-items:center;gap:6px">${avEl(r,24)}<span>${escapeHtml(r.name)}</span></div></td><td><span class="badge b-blue" style="font-size:10px">CHECK-IN</span></td><td style="font-family:monospace;font-size:12px">${escapeHtml(r.cin)}</td><td style="font-size:12px">${escapeHtml(r.dept)}</td><td>${statusBadge(r.status)}</td></tr>`);
+    }):selectedRows.filter(r=>r.cin!=='—').slice(0,20).map(r=>`<tr><td><div style="display:flex;align-items:center;gap:6px">${avEl(r,24)}<span>${escapeHtml(r.name)}</span></div></td><td><span class="badge b-blue" style="font-size:10px">CHECK-IN</span></td><td style="font-family:monospace;font-size:12px">${escapeHtml(r.cin)}</td><td style="font-size:12px">${escapeHtml(r.dept)}</td><td>${statusBadge(r.status)}</td></tr>`);
     recent.innerHTML=rows.join('')||'<tr><td colspan="5" style="color:var(--text3)">No attendance punches for this date and shift.</td></tr>';
   }
   const exc=document.getElementById('exceptions');
@@ -1915,14 +2184,17 @@ function applyPermissions() {
   if(fullDashboard)fullDashboard.style.display=isViewOnly?'none':'';
   if(viewDashboard)viewDashboard.style.display=isViewOnly?'block':'none';
   const standardReports=document.getElementById('standardReportsContent'),viewOnlyReports=document.getElementById('viewOnlyReportsContent');
-  if(standardReports)standardReports.style.display='';
-  if(viewOnlyReports)viewOnlyReports.style.display='none';
+  if(standardReports)standardReports.style.display=isViewOnly?'none':'';
+  if(viewOnlyReports)viewOnlyReports.style.display=isViewOnly?'':'none';
   const standardNav=document.getElementById('standardRoleNavigation'),viewOnlyNav=document.getElementById('viewOnlyNavigation');
-  if(standardNav)standardNav.style.display='';
-  if(viewOnlyNav)viewOnlyNav.style.display='none';
-  // View Only can browse every business-data screen, but system configuration
-  // and infrastructure monitoring remain unavailable.
-  document.querySelectorAll('#standardRoleNavigation [data-screen="device"],#standardRoleNavigation [data-screen="redis"],#deviceNavList').forEach(el=>el.classList.toggle('role-hidden',isViewOnly));
+  if(standardNav)standardNav.style.display=isViewOnly?'none':'';
+  if(viewOnlyNav)viewOnlyNav.style.display=isViewOnly?'':'none';
+  // View-only: hide Leave & Permissions, Attendance & Records, System nav sections
+  ['navGroupLeave','navGroupAttendance','navGroupSystem'].forEach(id=>{const el=document.getElementById(id);if(el)el.classList.toggle('role-hidden',isViewOnly);});
+  ['pts-trainee-leave','pts-staff-leave','pts-duty-rest','leave','records','discrepancies','device','redis','settings','users'].forEach(screen=>{
+    document.querySelectorAll(`#standardRoleNavigation [data-screen="${screen}"]`).forEach(el=>el.classList.toggle('role-hidden',isViewOnly));
+  });
+  document.getElementById('deviceNavList')?.classList.toggle('role-hidden',isViewOnly);
   ['.aplp-app-home','#apNotificationBell'].forEach(selector=>{const el=document.querySelector(selector);if(el)el.classList.toggle('role-hidden',isViewOnly);});
   const name=currentUser?.display_name||'AttendPro User';
   const roleName=({view_only:'View Only User',supervisor:'Supervisor',super_admin:'Super Admin'})[currentUser?.role]||'User';
@@ -1945,7 +2217,7 @@ async function initAuth() {
     if(help)help.textContent=cloudMode?'Manual corrections are saved to Supabase with an audit trail; original biometric data remains unchanged.':'Edits affect only AttendPro local data; source MDB is never modified.';
     const dHelp=document.getElementById('discrepancySaveHelp');
     if(dHelp)dHelp.textContent=cloudMode?'Approved reviews and corrections are saved to Supabase; original biometric punches remain unchanged.':'Reviews are saved locally; original punches and MDB remain unchanged.';
-    if(cloudMode){ const el=document.querySelector('.demo-badge');if(el)el.textContent='☁ Supabase Mode — Cloud Authentication'; }
+    if(cloudMode){ const el=document.getElementById('connDemoBadge');if(el){el.style.display='';el.textContent='☁ Supabase Mode';} }
     const newUserLabel=document.getElementById('newUserNameLabel'),newUserInput=document.getElementById('newUserName');
     if(newUserLabel)newUserLabel.textContent=cloudMode?'Email address':'Username';
     if(newUserInput){newUserInput.type=cloudMode?'email':'text';newUserInput.placeholder=cloudMode?'name@company.com':'Username';}
@@ -2093,9 +2365,16 @@ function renderDeviceUI(devices,activeId) {
   const sidebar=document.getElementById('deviceNavList');
   if(sidebar)sidebar.innerHTML=devices.map(d=>`<div class="nav-item device-nav-item ${String(d.id)===String(activeId)?'active':''}" data-status="${escapeHtml(d.status||'not_configured')}" title="${escapeHtml(d.name)} — ${escapeHtml(deviceStatusText(d))}" onclick="handleDeviceNav(${Number(d.id)})"><span class="device-nav-dot"></span><span class="nav-label">${escapeHtml(d.name)}</span></div>`).join('');
   const dashboard=document.getElementById('dashboardDevices');
-  if(dashboard)dashboard.innerHTML=devices.map(d=>`<div class="device-mini-card"><div class="device-mini-icon">👁</div><div class="device-mini-info"><div class="device-mini-name">${escapeHtml(d.name)}</div><div class="device-mini-model">${escapeHtml(d.model||'ZKTeco biometric terminal')}</div><div class="device-mini-state ${d.status==='online'?'online':''}">● ${escapeHtml(deviceStatusText(d))}</div></div><div class="device-mini-actions"><button onclick="showDeviceInfo(${Number(d.id)})" title="Device information">ⓘ Info</button><button data-permission="super_admin" onclick="selectDevice(${Number(d.id)},true)">${String(d.id)===String(activeId)?'Selected':'Switch'}</button></div></div>`).join('')||'<div class="card">No devices added yet.</div>';
-  const voStatus=document.getElementById('voDeviceStatus');
-  if(voStatus)voStatus.innerHTML=devices.map(d=>`<div class="device-mini-card"><div class="device-mini-icon">👁</div><div class="device-mini-info"><div class="device-mini-name">${escapeHtml(d.name)}</div><div class="device-mini-model">${escapeHtml(d.model||'ZKTeco biometric terminal')}</div><div class="device-mini-state ${d.status==='online'?'online':''}">● ${escapeHtml(deviceStatusText(d))}</div></div><div class="device-mini-actions"><button onclick="showDeviceInfo(${Number(d.id)})" title="Device information">ⓘ Info</button></div></div>`).join('')||'';
+  if(dashboard){
+    const dashCat=ptsDashboardMode==='trainee'?'trainee':'staff';
+    const dashDevs=devices.filter(d=>(d.category||'staff')===dashCat);
+    const tabActiveId=ptsDashboardMode==='trainee'?traineeDevId:staffDevId;
+    dashboard.innerHTML=dashDevs.map(d=>{
+      const isSel=String(d.id)===String(tabActiveId);
+      return `<div class="device-mini-card${isSel?' selected':''}"><div class="device-mini-icon">👁</div><div class="device-mini-info"><div class="device-mini-name">${escapeHtml(d.name)}</div><div class="device-mini-model">${escapeHtml(d.model||'ZKTeco biometric terminal')}</div><div class="device-mini-state ${d.status==='online'?'online':''}">● ${escapeHtml(deviceStatusText(d))}</div></div><div class="device-mini-actions"><button onclick="showDeviceInfo(${Number(d.id)})" title="Device information">ⓘ Info</button><button data-permission="super_admin" onclick="selectDeviceForTab(${Number(d.id)})" style="${isSel?'background:var(--accent);color:#fff;':''}">${isSel?'✓ Selected':'View'}</button></div></div>`;
+    }).join('')||'<div class="card" style="padding:12px;color:var(--text3)">No devices in this category.</div>';
+  }
+  // voDeviceStatus intentionally left empty — device details are hidden from view-only users
   const cardHTML=devices.map(d=>{
     const isActive=String(d.id)===String(activeId);
     const admsActive=d.adms_sn&&String(d.adms_sn).length>3;
@@ -2145,10 +2424,26 @@ async function selectDevice(id,openScreen=false) {
   try{
     const r=await apiJSON(`/api/devices/${id}/select`,{method:'POST'});
     currentSettings.devices=r.devices?.items||r.devices||currentSettings.devices;currentSettings.active_device_id=id;
-    await loadAccessSettings();renderDeviceUI(currentSettings.devices,id);
+    await loadAccessSettings();
     if(openScreen)showScreen('device',document.querySelector('[data-screen="device"]'));
-    await loadRealData(true);
+    // Load data for this device in its tab; switch to its tab
+    await selectDeviceForTab(id);
+    renderDeviceUI(currentSettings.devices,id);
   }catch(e){notify('Could not switch device: '+e.message);}
+}
+// Select a device within the current dashboard tab only — does NOT change backend global device
+async function selectDeviceForTab(id) {
+  if(!roleAllowed('super_admin')&&!roleAllowed('supervisor')){showDeviceInfo(id);return;}
+  const devs=currentSettings.devices||[];
+  const dev=devs.find(d=>String(d.id)===String(id));
+  if(!dev)return;
+  // Auto-switch tab to the device's category
+  const cat=dev.category||'staff';
+  if(cat!==ptsDashboardMode)setPtsDashboardMode(cat);
+  // Load data for this device (stores in category-specific state)
+  try{await loadForDevice(id);}catch(e){notify('Could not load device data: '+e.message);}
+  // Re-render device strip to reflect new selection highlight
+  renderDeviceUI(devs,currentSettings.active_device_id);
 }
 function toggleAddDeviceForm(force) {
   const form=document.getElementById('addDeviceForm');if(!form)return;
@@ -2205,9 +2500,23 @@ async function loadAccessSettings(showError=false) {
     const auto=document.getElementById('accessAuto');if(auto)auto.checked=!!currentSettings.access_auto;
     const interval=document.getElementById('accessInterval');if(interval)interval.value=currentSettings.access_interval||90;
     const dev=currentSettings.device||{};
-    const badge=document.getElementById('accessStatus');if(badge)badge.textContent=dev.status==='online'?'MDB connected':dev.status==='error'?'MDB error':dev.status==='missing_file'?'MDB file missing':dev.configured?'Configured — not tested':'Not configured';
+    const isAdmsOnly=!!(dev.adms_sn&&!dev.path);
+    const badge=document.getElementById('accessStatus');
+    if(badge){
+      if(isAdmsOnly)badge.textContent=dev.status==='online'?'ADMS Live — online':dev.status==='adms_active'?'ADMS configured':'ADMS (not yet synced)';
+      else badge.textContent=dev.status==='online'?'MDB connected':dev.status==='error'?'MDB error':dev.status==='missing_file'?'MDB file missing':dev.configured?'Configured — not tested':'Not configured';
+    }
+    // Show MDB sync buttons only for MDB devices; show ADMS info for push-only devices
+    const topActions=document.getElementById('deviceTopActions');
+    if(topActions){
+      if(isAdmsOnly){
+        topActions.innerHTML=`<div style="color:#fff;font-size:12px;line-height:1.6;max-width:200px"><strong>ADMS Live Push</strong><br>Data comes in automatically when the device connects.<br><span style="opacity:.75">Last: ${dev.last_sync?dev.last_sync.slice(11,16)+' · '+dev.last_sync.slice(0,10):'Never'}</span></div>`;
+      }else{
+        topActions.innerHTML=`<button class="btn" style="background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.2)" onclick="testAccessDB()">🔌 Test MDB</button><button class="btn" style="background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.2)" onclick="syncAccessDB()">🔄 Sync Now</button><button class="btn" style="background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.2)" onclick="showSyncLogs()">📋 View Logs</button>`;
+      }
+    }
     const boxes=document.querySelectorAll('#screen-device .metric-box');
-    if(boxes[0]){boxes[0].querySelector('.metric-val').textContent=dev.configured?'MDB':'—';boxes[0].querySelector('.metric-lbl').textContent='Connection Method';boxes[0].lastElementChild.textContent='Read-only Access database';}
+    if(boxes[0]){boxes[0].querySelector('.metric-val').textContent=isAdmsOnly?'ADMS':dev.configured?'MDB':'—';boxes[0].querySelector('.metric-lbl').textContent='Connection Method';boxes[0].lastElementChild.textContent=isAdmsOnly?'Real-time push from biometric device':'Read-only Access database';}
     if(boxes[1]){boxes[1].querySelector('.metric-val').textContent=dev.last_sync?showTime(dev.last_sync):'—';boxes[1].querySelector('.metric-lbl').textContent='Last Sync';boxes[1].lastElementChild.textContent=dev.last_sync||'No successful sync yet';}
     if(boxes[2]){boxes[2].querySelector('.metric-val').textContent=dev.last_fetched??0;boxes[2].querySelector('.metric-lbl').textContent='Events Scanned';boxes[2].lastElementChild.textContent=`New punches saved: ${dev.last_inserted??0}`;}
     renderDeviceUI(currentSettings.devices||[],currentSettings.active_device_id);
@@ -2273,13 +2582,13 @@ function setViewOnlyRecordPageTitle(name,isViewOnly){
 }
 function showScreen(name,el) {
   const isViewOnly=currentUser?.role==='view_only';
-  const viewOnlyScreens=new Set(['dashboard','live','trainees','pts-trainee-attendance','employees','pts-trainee-leave','pts-trainee-osd','pts-trainee-osd-permission','pts-staff-osd','pts-staff-osd-permission','pts-staff-leave','pts-staff-osd-permanent','pts-duty-rest','leave','records','discrepancies','reports']);
+  const viewOnlyScreens=new Set(['dashboard','live','trainees','pts-trainee-attendance','employees','pts-trainee-leave','pts-trainee-osd','pts-trainee-osd-permission','pts-trainee-duty-rest','pts-staff-osd','pts-staff-osd-permission','pts-staff-leave','pts-staff-osd-permanent','pts-duty-rest','leave','records','discrepancies','reports','biometric-data']);
   if(isViewOnly&&!viewOnlyScreens.has(name)){notify('This system page is reserved for administrators.','error');return;}
   const target=document.getElementById('screen-'+name);if(!target)return;
   document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(x=>x.classList.remove('active'));
   target.classList.add('active');
-  const navRoot=document.getElementById(isViewOnly?'viewOnlyNavigation':'standardRoleNavigation');
+  const navRoot=document.getElementById('standardRoleNavigation');
   const navItem=(el&&navRoot?.contains(el))?el:(navRoot?.querySelector(`[data-screen="${name}"]`)||el);
   if(navItem)navItem.classList.add('active');
   if(isViewOnly&&navItem){
@@ -2314,7 +2623,7 @@ function showScreen(name,el) {
   if(name==='pts-duty-rest')loadPtsRecords('duty_rest','staff');
   if(name==='leave')loadLeaveManagement();
   if(name==='discrepancies')loadDiscrepancies();
-  if(name==='dashboard'&&ptsDashboardMode==='trainee'&&!isViewOnly)loadPtsDashboard();
+  // PTS trainee course data not shown on main dashboard
   if(name==='records'){if(!document.getElementById('recFrom').value)setDefaultDates();renderRecords();}
   if(name==='device')loadAccessSettings();
   if(name==='settings'){loadAccessSettings();renderApSettings();}
@@ -2322,8 +2631,8 @@ function showScreen(name,el) {
   if(name==='reports'){
     const day=isViewOnly?(currentDataDate||previousDay()):(currentDataDate||previousDay());
     const standardReports=document.getElementById('standardReportsContent'),viewOnlyReports=document.getElementById('viewOnlyReportsContent');
-    if(standardReports)standardReports.style.display='';
-    if(viewOnlyReports)viewOnlyReports.style.display='none';
+    if(standardReports)standardReports.style.display=isViewOnly?'none':'';
+    if(viewOnlyReports)viewOnlyReports.style.display=isViewOnly?'':'none';
     const pageTitle=document.querySelector('#screen-reports .page-title'),pageSub=document.querySelector('#screen-reports .page-sub');
     if(pageTitle&&!pageTitle.dataset.defaultTitle)pageTitle.dataset.defaultTitle=pageTitle.textContent;
     if(pageSub&&!pageSub.dataset.defaultText)pageSub.dataset.defaultText=pageSub.textContent;
@@ -2712,6 +3021,25 @@ async function runQuickReport(kind) {
   await showReportPreview({quickKind:kind,displayTitle:title,from,to});
 }
 
+async function runTraineeQuickReport(kind){
+  const baseDate=currentDataDate||previousDay();
+  let from=baseDate,to=baseDate;
+  if(kind==='week'){from=addDaysToIso(baseDate,-6);}
+  else if(kind==='month'){
+    const d=new Date(`${baseDate}T00:00:00Z`);
+    const y=d.getUTCFullYear(),m=d.getUTCMonth();
+    from=`${y}-${String(m+1).padStart(2,'0')}-01`;
+    to=`${y}-${String(m+1).padStart(2,'0')}-${String(new Date(Date.UTC(y,m+1,0)).getUTCDate()).padStart(2,'0')}`;
+  }
+  const fromEl=document.getElementById('ptsReportFrom'),toEl=document.getElementById('ptsReportTo');
+  if(fromEl)fromEl.value=from;if(toEl)toEl.value=to;
+  if(kind==='late'){
+    const shiftEl=document.getElementById('ptsReportShift');if(shiftEl)shiftEl.value='';
+    const searchEl=document.getElementById('ptsReportSearch');if(searchEl)searchEl.value='';
+  }
+  await loadTraineeReport();
+  document.getElementById('ptsTraineeReportPanel')?.scrollIntoView({behavior:'smooth',block:'start'});
+}
 async function showReportPreview(options = {}) {
   const quickKind = options.quickKind || '';
   const type = options.displayTitle || document.getElementById('rptType').value;
@@ -3178,7 +3506,58 @@ showScreen=function(name,el){
  if(name==='discrepancies'){discrepancyPage=1;loadDiscrepancies();}
  if(name==='redis'){loadRedisMonitor(true);startRedisMonitorPolling();}
  else if(redisMonitorTimer){clearInterval(redisMonitorTimer);redisMonitorTimer=null;}
+ if(name==='biometric-data'){bdInit();}
+ else if(bdState?.liveTimer){clearInterval(bdState.liveTimer);bdState.liveTimer=null;}
+ // Update print header with the current screen title
+ const screenEl=document.getElementById('screen-'+name);
+ const title=screenEl?.querySelector('.page-title')?.textContent||'AttendPro';
+ const titleEl=document.getElementById('printScreenTitle');
+ if(titleEl)titleEl.textContent=title;
 };
+
+// Print current page or open modal — clones content into #printLayout so the
+// existing visibility-based print CSS shows only the formatted output.
+function doPrint(){
+  const openModal=document.querySelector('.modal-overlay.open');
+  const activeScreen=document.querySelector('.screen.active');
+  let title='',contentHtml='';
+
+  if(openModal){
+    title=openModal.querySelector('.modal-title')?.textContent||'Detail';
+    const src=openModal.querySelector('.modal-body')||openModal.querySelector('.modal');
+    if(src){
+      const clone=src.cloneNode(true);
+      clone.querySelectorAll('.access-actions,.btn,.icon-btn,.no-print,button,input,select,textarea,.filters,.tbl-filter,.pts-dashboard-toolbar,.modal-hdr').forEach(el=>el.remove());
+      contentHtml=clone.innerHTML;
+    }
+  } else if(activeScreen){
+    title=activeScreen.querySelector('.page-title')?.textContent||document.title;
+    const clone=activeScreen.cloneNode(true);
+    clone.querySelectorAll('.access-actions,.btn,.icon-btn,.no-print,button,input,select,textarea,.pts-dashboard-toolbar,#globalEmployeeSearch,.filters,.tbl-filter').forEach(el=>el.remove());
+    contentHtml=clone.innerHTML;
+  }
+
+  if(!contentHtml){window.print();return;}
+
+  const now=new Date().toLocaleString('en-PK',{dateStyle:'full',timeStyle:'short'});
+  const target=document.getElementById('printTemplateRoot');
+  if(!target){window.print();return;}
+
+  target.innerHTML=`<section class="print-sheet">
+    <h1>Police Training College Lahore</h1>
+    <div class="print-meta">PTC Lahore &nbsp;·&nbsp; AttendPro &nbsp;|&nbsp; <strong>${escapeHtml(title)}</strong> &nbsp;|&nbsp; ${now}</div>
+    <div>${contentHtml}</div>
+  </section>`;
+
+  const layout=document.getElementById('printLayout');
+  if(layout)layout.setAttribute('aria-hidden','false');
+  requestAnimationFrame(()=>window.print());
+  window.addEventListener('afterprint',function _c(){
+    target.innerHTML='';
+    if(layout)layout.setAttribute('aria-hidden','true');
+    window.removeEventListener('afterprint',_c);
+  });
+}
 
 // Re-run the API integration after all original UI functions are defined.
 initTheme();
@@ -3605,6 +3984,239 @@ function apImportTime(value){
  if(/^\d+(\.\d+)?$/.test(v)){const n=Number(v);if(n>=0&&n<1){const mins=Math.round(n*1440)%1440;return String(Math.floor(mins/60)).padStart(2,'0')+':'+String(mins%60).padStart(2,'0');}}
  return v;
 }
+// ══════════════════════════════════════════════════════════
+// BIOMETRIC PUNCH DATA SCREEN  (device-wise live view)
+// ══════════════════════════════════════════════════════════
+let bdState = {deviceId: null, devices: [], empRows: [], recentRows: [], liveTimer: null};
+
+async function bdInit() {
+  if (!document.getElementById('bdDateFrom').value) {
+    const today = new Date();
+    const from  = new Date(today); from.setDate(from.getDate() - 30);
+    document.getElementById('bdDateFrom').value = from.toISOString().slice(0,10);
+    document.getElementById('bdDateTo').value   = today.toISOString().slice(0,10);
+  }
+  await bdLoad();
+  // Auto-refresh every 30 s
+  if (bdState.liveTimer) clearInterval(bdState.liveTimer);
+  bdState.liveTimer = setInterval(() => {
+    if (document.getElementById('screen-biometric-data')?.classList.contains('active')) bdLoad(true);
+  }, 30000);
+}
+
+async function bdLoad(silent) {
+  const deviceId = bdState.deviceId;
+  const dateFrom = document.getElementById('bdDateFrom').value;
+  const dateTo   = document.getElementById('bdDateTo').value;
+  const params   = new URLSearchParams();
+  if (deviceId) params.set('device_id', deviceId);
+  if (dateFrom) params.set('date_from', dateFrom);
+  if (dateTo)   params.set('date_to', dateTo);
+
+  if (!silent) {
+    document.getElementById('bdEmpTbody').innerHTML   = '<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text3)">Loading…</td></tr>';
+    document.getElementById('bdRecentTbody').innerHTML = '<tr><td colspan="6" style="text-align:center;padding:16px;color:var(--text3)">Loading…</td></tr>';
+  }
+
+  try {
+    const data = await apiJSON('/api/device-punches?' + params.toString());
+    bdState.devices  = data.devices || [];
+    bdState.empRows  = data.employee_summary || [];
+    bdState.recentRows = data.recent_punches || [];
+
+    bdRenderDeviceCards(bdState.devices, deviceId);
+    bdShowUnconfigured(bdState.devices);
+
+    const selDev = bdState.devices.find(d => d.id === deviceId);
+    const devName = selDev ? selDev.name : 'All Devices';
+
+    // Stats bar
+    bdState.totalPunches = data.total_punches || 0;
+    document.getElementById('bdStatDevice').textContent = devName;
+    document.getElementById('bdStatEmp').textContent   = (data.total_employees||0).toLocaleString();
+    document.getElementById('bdStatPunch').textContent = (data.total_punches||0).toLocaleString();
+    const la = data.last_activity ? data.last_activity.slice(0,16).replace('T',' ') : '—';
+    document.getElementById('bdStatLast').textContent  = la;
+
+    // Download button
+    const dlBtn  = document.getElementById('bdDownloadBtn');
+    const dlLink = document.getElementById('bdDownloadLink');
+    if (deviceId && selDev && (selDev.punch_count||0) > 0) {
+      dlLink.href = `/api/device-export-file?device_id=${deviceId}`;
+      dlLink.textContent = `⬇ Download ${devName} Excel`;
+      dlBtn.style.display = 'block';
+    } else {
+      dlBtn.style.display = 'none';
+    }
+
+    const empCountEl = document.getElementById('bdEmpCount');
+    if (empCountEl) empCountEl.textContent = `${bdState.empRows.length} employees`;
+    bdFilterLocal();
+    bdRenderRecent(bdState.recentRows);
+
+    // Live indicator pulse
+    const liveEl = document.getElementById('bdLiveIndicator');
+    if (liveEl) { liveEl.style.opacity='0'; setTimeout(()=>liveEl.style.opacity='1',200); }
+  } catch(e) {
+    if (!silent)
+      document.getElementById('bdEmpTbody').innerHTML =
+        `<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--red)">Error: ${escapeHtml(e.message)}</td></tr>`;
+  }
+}
+
+function bdRenderDeviceCards(devices, activeId) {
+  const container = document.getElementById('bdDeviceCards');
+  const total = devices.reduce((s,d) => s + (d.punch_count||0), 0);
+  const cards = [{id: null, name: 'All Devices', punch_count: total, employee_count: null, status: 'all'}]
+    .concat(devices);
+  container.innerHTML = cards.map(d => {
+    const isActive  = d.id === activeId;
+    const online    = d.status === 'online' || d.status === 'all';
+    const hasAdms   = d.adms_sn && String(d.adms_sn).length > 3;
+    const dot       = d.status === 'online' ? '#22c55e' : d.status === 'all' ? '#3b82f6' : d.status === 'error' && hasAdms ? '#f59e0b' : '#ef4444';
+    const statusTxt = d.status === 'online' ? 'Connected' : d.status === 'all' ? 'Live' : d.status === 'error' && hasAdms ? 'ADMS (not syncing)' : hasAdms ? 'ADMS Configured' : 'Not configured';
+    const empTxt    = d.employee_count != null ? `${d.employee_count} staff` : '';
+    const bg        = isActive ? 'var(--primary)' : online ? '#fff' : '#fef2f2';
+    const border    = isActive ? 'var(--primary)' : online ? 'var(--gray200)' : '#fca5a5';
+    const col       = isActive ? '#fff' : 'var(--text1)';
+    const sub       = isActive ? 'rgba(255,255,255,.8)' : online ? 'var(--text3)' : '#dc2626';
+    return `<div onclick="bdSelectDevice(${d.id})" style="cursor:pointer;padding:12px 14px;border-radius:10px;background:${bg};color:${col};border:1.5px solid ${border}">
+      <div style="font-weight:600;font-size:13px;display:flex;align-items:center;gap:6px">
+        <span style="width:8px;height:8px;border-radius:50%;background:${dot};flex-shrink:0"></span>${escapeHtml(d.name||'')}
+      </div>
+      ${empTxt?`<div style="font-size:11px;color:${sub};margin-top:3px">${empTxt}</div>`:''}
+      <div style="font-size:11px;color:${sub};margin-top:2px">${(d.punch_count||0).toLocaleString()} punches · ${statusTxt}</div>
+    </div>`;
+  }).join('');
+}
+
+function bdShowUnconfigured(devices) {
+  const notice = document.getElementById('bdUnconfiguredNotice');
+  // Only truly unconfigured devices (no adms_sn and not online)
+  const list = devices.filter(d => d.status !== 'online' && d.status !== 'all' && !(d.adms_sn && String(d.adms_sn).length > 3));
+  // ADMS devices that are configured but not syncing
+  const admsError = devices.filter(d => d.status === 'error' && d.adms_sn && String(d.adms_sn).length > 3);
+  if (list.length || admsError.length) {
+    let msg = '';
+    if (list.length) msg += ' Not configured: ' + list.map(d=>d.name).join(', ') + '.';
+    if (admsError.length) msg += ' ADMS not syncing: ' + admsError.map(d=>d.name).join(', ') + ' — verify the device is pushing to this server\'s IP.';
+    document.getElementById('bdUnconfiguredList').textContent = msg;
+    notice.style.display = 'block';
+  } else {
+    notice.style.display = 'none';
+  }
+}
+
+function bdSelectDevice(id) {
+  bdState.deviceId = id;
+  bdLoad(false);
+}
+
+function bdFilterLocal() {
+  const q = (document.getElementById('bdSearch').value || '').toLowerCase().trim();
+  const rows = q
+    ? bdState.empRows.filter(r =>
+        (r.emp_name||'').toLowerCase().includes(q) ||
+        String(r.badge_number||'').toLowerCase().includes(q) ||
+        (r.department||'').toLowerCase().includes(q))
+    : bdState.empRows;
+  bdRenderEmpTable(rows);
+}
+
+function bdRenderEmpTable(rows) {
+  const tbody = document.getElementById('bdEmpTbody');
+  if (!rows.length) {
+    const msg = bdState.deviceId
+      ? 'Is device pa abhi koi biometric punch record nahi hai.'
+      : 'Koi data nahi mila — koi device select karo ya date range check karo.';
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:28px;color:var(--text3)">${msg}</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = rows.map((r, i) => {
+    const lp   = String(r.last_punch||'');
+    const lpDate = lp.slice(0,10);
+    const lpTime = lp.slice(11,16);
+    const kind = r.last_kind === 'IN'
+      ? '<span style="background:#dcfce7;color:#166534;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600">IN</span>'
+      : '<span style="background:#fee2e2;color:#991b1b;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600">OUT</span>';
+    const bg = i%2===1 ? 'background:#f9fafb' : '';
+    return `<tr style="${bg}">
+      <td style="font-size:11px;color:var(--text3)">${i+1}</td>
+      <td style="font-family:monospace;font-weight:600">${escapeHtml(r.badge_number||'—')}</td>
+      <td>${escapeHtml(r.emp_name||'Unmapped')}</td>
+      <td style="color:var(--text3)">${escapeHtml(r.department||'—')}</td>
+      <td style="text-align:center;font-weight:600;color:var(--primary)">${r.total_punches||0}</td>
+      <td><span style="font-size:12px">${lpDate} ${lpTime}</span> ${r.last_kind ? kind : ''}</td>
+    </tr>`;
+  }).join('');
+}
+
+function bdRenderRecent(rows) {
+  const tbody = document.getElementById('bdRecentTbody');
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:16px;color:var(--text3)">Koi recent activity nahi</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.slice(0,50).map((r,i) => {
+    const dt   = String(r.happened_at||'');
+    const kind = r.kind==='IN'
+      ? '<span style="background:#dcfce7;color:#166534;padding:1px 7px;border-radius:4px;font-size:11px;font-weight:600">IN</span>'
+      : '<span style="background:#fee2e2;color:#991b1b;padding:1px 7px;border-radius:4px;font-size:11px;font-weight:600">OUT</span>';
+    const bg = i%2===1 ? 'background:#f9fafb' : '';
+    return `<tr style="${bg}">
+      <td style="color:var(--text3);font-size:11px;white-space:nowrap">${dt.slice(0,10)}</td>
+      <td style="font-weight:600">${dt.slice(11,16)}</td>
+      <td style="font-family:monospace;font-size:12px">${escapeHtml(r.badge_number||'—')}</td>
+      <td>${escapeHtml(r.emp_name||'Unmapped')}</td>
+      <td style="color:var(--text3);font-size:12px">${escapeHtml(r.department||'—')}</td>
+      <td>${kind}</td>
+    </tr>`;
+  }).join('');
+}
+
+function bdReset() {
+  document.getElementById('bdDateFrom').value = '';
+  document.getElementById('bdDateTo').value   = '';
+  document.getElementById('bdSearch').value   = '';
+  bdState.deviceId = null;
+  bdLoad(false);
+}
+
+function bdOpenPunchModal() {
+  const rows = bdState.recentRows || [];
+  const selDev = bdState.devices.find(d => d.id === bdState.deviceId);
+  const devName = selDev ? selDev.name : 'All Devices';
+  const total = bdState.totalPunches || rows.length;
+  _kpiRows = rows; _kpiPage = 1; _kpiSource = 'bd_punches';
+  const thead = document.getElementById('viewOnlyDetailThead');
+  if(thead) thead.innerHTML = '<tr><th>Sr.</th><th>Date</th><th>Time</th><th>Badge No.</th><th>Name</th><th>Department</th><th>Type</th></tr>';
+  const titleEl = document.getElementById('viewOnlyDetailTitle');
+  if(titleEl) titleEl.textContent = `${devName} — Punch Records`;
+  const badge = document.getElementById('voKpiRecordBadge');
+  if(badge) badge.textContent = `Showing: ${rows.length.toLocaleString()} of ${total.toLocaleString()} total`;
+  const meta = document.getElementById('viewOnlyDetailMeta');
+  if(meta) meta.textContent = 'Most recent punches · select a device and date range to filter';
+  _kpiRenderPage(1);
+  document.getElementById('viewOnlyDetailModal')?.classList.add('open');
+}
+
+function bdOpenEmpModal() {
+  const rows = bdState.empRows || [];
+  const selDev = bdState.devices.find(d => d.id === bdState.deviceId);
+  const devName = selDev ? selDev.name : 'All Devices';
+  _kpiRows = rows; _kpiPage = 1; _kpiSource = 'bd_emp';
+  const thead = document.getElementById('viewOnlyDetailThead');
+  if(thead) thead.innerHTML = '<tr><th>Sr.</th><th>Badge No.</th><th>Employee Name</th><th>Department</th><th>Total Punches</th><th>Last Seen</th><th>Last Type</th></tr>';
+  const titleEl = document.getElementById('viewOnlyDetailTitle');
+  if(titleEl) titleEl.textContent = `${devName} — Staff List`;
+  const badge = document.getElementById('voKpiRecordBadge');
+  if(badge) badge.textContent = `Total Records: ${rows.length.toLocaleString()}`;
+  const meta = document.getElementById('viewOnlyDetailMeta');
+  if(meta) meta.textContent = 'Employees who have punched on this device';
+  _kpiRenderPage(1);
+  document.getElementById('viewOnlyDetailModal')?.classList.add('open');
+}
+
 async function importApEditedReport(event){
  const control=event.target,file=control.files?.[0];if(!file)return;
  if(file.name.toLowerCase().endsWith('.csv'))return importApEditedCsv(event);
