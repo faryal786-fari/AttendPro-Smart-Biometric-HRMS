@@ -1,4 +1,4 @@
-window.ATTENDPRO_BUILD = "2026-12-14-ac";
+window.ATTENDPRO_BUILD = "2026-12-14-ad";
 
 const apEnglishText = new Map([
  ['Could not load settings:','Could not load settings:'],['Could not save settings:','Could not save settings:'],
@@ -1343,21 +1343,15 @@ async function loadRealData(forceDate=false) {
     // ── Connection status dot: green = backend ok, yellow = device error ─────
     const connDot=document.getElementById('connStatusDot');
     if(connDot)connDot.style.background='#22c55e';
-    // ── Badge: hide when things are working, show only on device issues ───────
+    // ── Badge: always hidden — device info is shown in device strip ──────────
     const activeDash=ptsDashboardMode==='trainee'?traineeDashData:staffDashData;
     const badge=document.getElementById('connDemoBadge');
-    if(badge&&activeDash){
+    if(badge)badge.style.display='none';
+    if(activeDash){
       const dev=activeDash.device||{};
-      if(dev.status==='online'||!dev.name){badge.style.display='none';}
-      else{
-        const broken=['missing_file','stale_source','error'].includes(dev.status);
-        badge.style.display='';badge.style.background=broken?'#fee2e2':'#fef3c7';
-        badge.style.borderColor=broken?'#fecaca':'#fcd34d';badge.style.color=broken?'#991b1b':'#92400e';
-        const totalPunch=activeDash.total_punches??0;
-        badge.textContent=`📡 ${escapeHtml(dev.name||'Device')} · ${totalPunch.toLocaleString()} records`;
-        if(connDot)connDot.style.background=broken?'#ef4444':'#f59e0b';
-      }
-    }else if(badge)badge.style.display='none';
+      const broken=['missing_file','stale_source','error'].includes(dev.status);
+      if(broken&&connDot)connDot.style.background='#f59e0b';
+    }
     const sub=document.querySelector('#screen-dashboard .page-sub');
     if(sub&&activeDash)sub.innerHTML=`Attendance overview — <strong>${escapeHtml(resolvedDate)}</strong> · ${devText(activeDash.device)}`;
     const empSub=document.querySelector('#screen-employees .page-sub');
@@ -1366,7 +1360,7 @@ async function loadRealData(forceDate=false) {
     await loadHistoryForRange(false);
   } catch(e) {
     const badge=document.getElementById('connDemoBadge');
-    if(badge){badge.style.display='';badge.style.background='#fee2e2';badge.style.borderColor='#fecaca';badge.style.color='#991b1b';badge.textContent='⚠ Backend unavailable';}
+    if(badge)badge.style.display='none';
     const connDot=document.getElementById('connStatusDot');if(connDot)connDot.style.background='#ef4444';
     console.warn('AttendPro backend unavailable:',e.message);
   } finally {
@@ -2593,7 +2587,7 @@ async function initAuth() {
     if(help)help.textContent=cloudMode?'Manual corrections are saved to Supabase with an audit trail; original biometric data remains unchanged.':'Edits affect only AttendPro local data; source MDB is never modified.';
     const dHelp=document.getElementById('discrepancySaveHelp');
     if(dHelp)dHelp.textContent=cloudMode?'Approved reviews and corrections are saved to Supabase; original biometric punches remain unchanged.':'Reviews are saved locally; original punches and MDB remain unchanged.';
-    if(cloudMode){ const el=document.getElementById('connDemoBadge');if(el){el.style.display='';el.textContent='☁ Supabase Mode';} }
+    if(cloudMode){ const el=document.getElementById('connDemoBadge');if(el)el.style.display='none'; }
     const newUserLabel=document.getElementById('newUserNameLabel'),newUserInput=document.getElementById('newUserName');
     if(newUserLabel)newUserLabel.textContent=cloudMode?'Email address':'Username';
     if(newUserInput){newUserInput.type=cloudMode?'email':'text';newUserInput.placeholder=cloudMode?'name@company.com':'Username';}
