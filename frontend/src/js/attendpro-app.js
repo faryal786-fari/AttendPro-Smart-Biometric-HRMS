@@ -1,4 +1,4 @@
-window.ATTENDPRO_BUILD = "2026-12-14-ad";
+window.ATTENDPRO_BUILD = "2026-12-14-ae";
 
 const apEnglishText = new Map([
  ['Could not load settings:','Could not load settings:'],['Could not save settings:','Could not save settings:'],
@@ -1693,7 +1693,7 @@ function renderPtsTrainees(){
   const q=(document.getElementById('ptsTraineeSearch')?.value||'').trim().toLowerCase();
   const status=document.getElementById('ptsTraineeStatus')?.value||'';
   const rows=ptsTraineeRows.filter(r=>(!q||[r.employee_no,r.name,r.father_name,r.course_name].some(v=>String(v||'').toLowerCase().includes(q)))&&(!status||r.status===status));
-  body.innerHTML=rows.length?rows.map((r,i)=>`<tr><td>${i+1}</td><td><strong>${escapeHtml(r.employee_no)}</strong></td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.father_name||'—')}</td><td>${escapeHtml(r.course_name||'—')}</td><td>${escapeHtml(r.platoon||'—')}</td><td><span class=”badge ${r.status==='active'?'b-green':r.status==='repatriated'?'b-amber':'b-gray'}”>${escapeHtml(r.status||'active')}</span></td><td><div class=”access-actions”><button class=”btn btn-outline btn-sm” data-permission=”attendance_edit” data-tid=”${Number(r.id)}” onclick=”openPtsTraineeModal(Number(this.dataset.tid))”>Edit</button><button class=”btn btn-outline btn-sm” style=”color:var(--c-red,#dc2626)” data-permission=”super_admin” data-tid=”${Number(r.id)}” data-tname=”${escapeHtml(r.name)}” onclick=”deletePtsTrainee(Number(this.dataset.tid),this.dataset.tname)”>Delete</button></div></td></tr>`).join(''):'<tr><td colspan=”8”>No trainees found. Use “Add Trainee” to create the first roster entry.</td></tr>';
+  body.innerHTML=rows.length?rows.map((r,i)=>`<tr class=”vo-click-row” role=”button” tabindex=”0” data-tid=”${Number(r.id)}” onclick=”openPtsTraineeModal(Number(this.dataset.tid))” onkeydown=”if(event.key==='Enter'){openPtsTraineeModal(Number(this.dataset.tid))}”><td>${i+1}</td><td><strong>${escapeHtml(r.employee_no)}</strong></td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.father_name||'—')}</td><td>${escapeHtml(r.course_name||'—')}</td><td>${escapeHtml(r.platoon||'—')}</td><td><span class=”badge ${r.status==='active'?'b-green':r.status==='repatriated'?'b-amber':'b-gray'}”>${escapeHtml(r.status||'active')}</span></td></tr>`).join(''):'<tr><td colspan=”7”>No trainees found. Use “Add Trainee” to create the first roster entry.</td></tr>';
   applyRolePermissions();
 }
 // ── Device-tabs for Trainee and Staff screens ──────────────────────
@@ -2232,7 +2232,6 @@ function renderEmployees(){
       <td style="cursor:pointer" onclick='openEmpModal(${JSON.stringify(e)})'><strong style="color:var(--blue)">${e.name}</strong></td>
       <td>${e.dept}</td><td>${e.designation}</td><td style="font-size:12px">${e.shift}</td>
       <td>${e.status==='Active'?'<span class="badge b-green">Active</span>':'<span class="badge b-gray">Inactive</span>'}</td>
-      <td><button class="btn btn-outline btn-sm" onclick='openEmpModal(${JSON.stringify(e)})'>View</button></td>
     </tr>`).join('');
   renderPag('empPag',empPage,pages,total,10,p=>{empPage=p;renderEmployees()});
 }

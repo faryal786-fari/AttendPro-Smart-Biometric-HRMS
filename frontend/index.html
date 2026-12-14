@@ -432,17 +432,9 @@
   <button type="button" id="ptsModeTrainee" role="tab" aria-selected="false" onclick="setPtsDashboardMode('trainee')">♙ Trainee</button>
   <button type="button" id="ptsModeStaff" class="active" role="tab" aria-selected="true" onclick="setPtsDashboardMode('staff')">♙ Staff</button>
 </div>
-<div id="strengthSummaryBar" style="margin:10px 0 4px 0">
-  <button type="button" id="staffSummaryCard" onclick="setPtsDashboardMode('staff')" style="display:block;width:100%;background:var(--card-bg,#fff);border:1px solid var(--gray200,#e2e8f0);border-radius:10px;padding:12px 14px;text-align:left;cursor:pointer;transition:box-shadow .15s" onmouseenter="this.style.boxShadow='0 2px 8px rgba(0,0,0,.1)'" onmouseleave="this.style.boxShadow=''">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px"><span style="font-size:12px;font-weight:600;color:var(--text2)">👮 Total Staff</span><span style="font-size:10px;color:var(--accent,#2563eb);font-weight:500">View →</span></div>
-    <div style="font-size:26px;font-weight:700;color:var(--text)" id="scStaffTotal">—</div>
-    <div style="font-size:11px;color:var(--text2);margin-top:3px">Present: <strong id="scStaffPresent" style="color:#10b981">—</strong></div>
-  </button>
-  <button type="button" id="traineeSummaryCard" onclick="setPtsDashboardMode('trainee')" style="display:none;width:100%;background:var(--card-bg,#fff);border:1px solid var(--gray200,#e2e8f0);border-radius:10px;padding:12px 14px;text-align:left;cursor:pointer;transition:box-shadow .15s" onmouseenter="this.style.boxShadow='0 2px 8px rgba(0,0,0,.1)'" onmouseleave="this.style.boxShadow=''">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px"><span style="font-size:12px;font-weight:600;color:var(--text2)">♙ Total Trainees</span><span style="font-size:10px;color:var(--accent,#2563eb);font-weight:500">View →</span></div>
-    <div style="font-size:26px;font-weight:700;color:var(--text)" id="scTraineeTotal">—</div>
-    <div style="font-size:11px;color:var(--text2);margin-top:3px">Present: <strong id="scTraineePresent" style="color:#10b981">—</strong></div>
-  </button>
+<div id="strengthSummaryBar" style="display:none">
+  <span id="scStaffTotal"></span><span id="scStaffPresent"></span>
+  <span id="scTraineeTotal"></span><span id="scTraineePresent"></span>
 </div>
 <div id="ptsTraineeDashboard" style="display:none">
   <div class="pts-dashboard-toolbar">
@@ -807,7 +799,7 @@
   <!-- PTS Trainee Roster -->
   <div style="margin-bottom:8px;font-weight:700;font-size:13px;color:var(--text2)">🎓 PTS Trainee Roster</div>
   <div class="filters"><input class="f-input" id="ptsTraineeSearch" type="search" placeholder="Search ID, name or father name…" oninput="renderPtsTrainees()"><select class="f-input" id="ptsTraineeStatus" onchange="renderPtsTrainees()"><option value="">All Statuses</option><option value="active">Active</option><option value="repatriated">Repatriated</option><option value="completed">Completed</option></select><button class="btn btn-outline btn-sm" type="button" onclick="loadPtsTrainees()">↻ Refresh</button></div>
-  <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Sr.</th><th>Employee ID / Cap No.</th><th>Name</th><th>Father Name</th><th>Course</th><th>Platoon</th><th>Status</th><th>Actions</th></tr></thead><tbody id="ptsTraineeTbody"><tr><td colspan="8">Loading trainees…</td></tr></tbody></table></div></div>
+  <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Sr.</th><th>Employee ID / Cap No.</th><th>Name</th><th>Father Name</th><th>Course</th><th>Platoon</th><th>Status</th></tr></thead><tbody id="ptsTraineeTbody"><tr><td colspan="7">Loading trainees…</td></tr></tbody></table></div></div>
 </div>
 <div id="screen-pts-trainee-attendance" class="screen">
   <div class="page-hdr"><div><div class="page-title">Trainee Attendance</div><div class="page-sub">Record trainee attendance by course, platoon and shift.</div></div><div class="access-actions"><button class="btn btn-outline" type="button" onclick="loadPtsAttendance()">↻ Refresh</button><button class="btn btn-outline" data-permission="attendance_edit" type="button" onclick="saveAllPtsAttendance(null)">Save Marked Rows</button><button class="btn btn-primary" data-permission="attendance_edit" type="button" onclick="saveAllPtsAttendance('present')" style="background:#059669">✓ Mark All Present</button><button class="btn btn-primary" data-permission="attendance_edit" type="button" onclick="saveAllPtsAttendance('absent')" style="background:#dc2626">✗ Mark All Absent</button></div></div>
@@ -968,7 +960,7 @@
  <button class="btn btn-outline btn-sm" onclick="clearEmployeeFilters()">✕ Clear Filters</button>
 </div>
 <div class="card"><div class="tbl-wrap"><table class="employee-directory-table">
- <thead><tr><th></th><th class="emp-sort-col" onclick="sortEmployees('id')">Employee ID ↕</th><th class="emp-sort-col" onclick="sortEmployees('name')" id="empNameSortHeader" aria-sort="ascending">Name ↑</th><th class="emp-sort-col" onclick="sortEmployees('dept')">Branch / Posting Place ↕</th><th class="emp-sort-col" onclick="sortEmployees('designation')">Rank ↕</th><th class="emp-sort-col" onclick="sortEmployees('shift')">Shift ↕</th><th class="emp-sort-col" onclick="sortEmployees('status')">Status ↕</th><th>Actions</th></tr></thead>
+ <thead><tr><th></th><th class="emp-sort-col" onclick="sortEmployees('id')">Employee ID ↕</th><th class="emp-sort-col" onclick="sortEmployees('name')" id="empNameSortHeader" aria-sort="ascending">Name ↑</th><th class="emp-sort-col" onclick="sortEmployees('dept')">Branch / Posting Place ↕</th><th class="emp-sort-col" onclick="sortEmployees('designation')">Rank ↕</th><th class="emp-sort-col" onclick="sortEmployees('shift')">Shift ↕</th><th class="emp-sort-col" onclick="sortEmployees('status')">Status ↕</th></tr></thead>
  <tbody id="empTbody"></tbody>
 </table></div><div class="pagination" id="empPag"></div></div>
 </div>
