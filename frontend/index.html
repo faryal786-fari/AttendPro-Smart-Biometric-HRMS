@@ -746,7 +746,36 @@
 </div>
 
 <div id="screen-trainees" class="screen">
-  <div class="page-hdr"><div><div class="page-title">All Trainees</div><div class="page-sub">Police Training College Lahore trainee roster</div></div><div class="access-actions"><button class="btn btn-outline" type="button" onclick="downloadPtsTraineeTemplate()">↓ Download Template</button><button data-permission="attendance_edit" class="btn btn-outline" type="button" onclick="document.getElementById('ptsTraineeImportInput').click()">↑ Import Excel</button><button data-permission="attendance_edit" class="btn btn-primary" type="button" onclick="openPtsTraineeModal()">＋ Add Trainee</button><input id="ptsTraineeImportInput" type="file" accept=".xlsx,.csv" hidden onchange="importPtsTrainees(this)"></div></div>
+  <div class="page-hdr"><div><div class="page-title">All Trainees</div><div class="page-sub">Police Training College Lahore trainee roster — device-wise and PTS records</div></div><div class="access-actions"><button class="btn btn-outline" type="button" onclick="downloadPtsTraineeTemplate()">↓ Download Template</button><button data-permission="attendance_edit" class="btn btn-outline" type="button" onclick="document.getElementById('ptsTraineeImportInput').click()">↑ Import Excel</button><button data-permission="attendance_edit" class="btn btn-primary" type="button" onclick="openPtsTraineeModal()">＋ Add Trainee</button><input id="ptsTraineeImportInput" type="file" accept=".xlsx,.csv" hidden onchange="importPtsTrainees(this)"></div></div>
+
+  <!-- Device Employee Search Bar -->
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap">
+    <input class="f-input" id="traineeDeviceSearch" type="search" placeholder="🔍 Search all trainees by name, badge or department…" oninput="filterTraineeDeviceList()" style="flex:1;min-width:220px">
+    <button class="btn btn-outline btn-sm" onclick="loadTraineeDeviceEmployees(currentTraineeDevTab)">↻ Refresh</button>
+    <button data-permission="attendance_edit" class="btn btn-primary btn-sm" onclick="openAddEmployeeModal()">＋ Add Employee</button>
+  </div>
+
+  <!-- Device tabs for trainee devices -->
+  <div id="traineeDevTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
+
+  <!-- Device employee list (scrollable) -->
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-hdr">
+      <span class="card-title" id="traineeDevListTitle">Trainee Devices — Biometric Employees</span>
+      <span class="access-help" id="traineeDevListCount">—</span>
+    </div>
+    <div style="max-height:380px;overflow-y:auto">
+      <table style="width:100%;border-collapse:collapse;font-size:13px">
+        <thead style="position:sticky;top:0;background:var(--bg2,#f8fafc);z-index:1">
+          <tr><th style="padding:8px 10px;text-align:left;font-weight:600">Sr.</th><th style="padding:8px 10px;text-align:left;font-weight:600">Badge / AC-No.</th><th style="padding:8px 10px;text-align:left;font-weight:600">Name</th><th style="padding:8px 10px;text-align:left;font-weight:600">Branch / Department</th><th style="padding:8px 10px;text-align:left;font-weight:600">Device</th><th style="padding:8px 10px;text-align:left;font-weight:600">Actions</th></tr>
+        </thead>
+        <tbody id="traineeDevListBody"><tr><td colspan="6" style="padding:18px;text-align:center;color:var(--text2)">Select a device tab above to view employees.</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- PTS Trainee Roster -->
+  <div style="margin-bottom:8px;font-weight:700;font-size:13px;color:var(--text2)">🎓 PTS Trainee Roster</div>
   <div class="filters"><input class="f-input" id="ptsTraineeSearch" type="search" placeholder="Search ID, name or father name…" oninput="renderPtsTrainees()"><select class="f-input" id="ptsTraineeStatus" onchange="renderPtsTrainees()"><option value="">All Statuses</option><option value="active">Active</option><option value="repatriated">Repatriated</option><option value="completed">Completed</option></select><button class="btn btn-outline btn-sm" type="button" onclick="loadPtsTrainees()">↻ Refresh</button></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Sr.</th><th>Employee ID / Cap No.</th><th>Name</th><th>Father Name</th><th>Course</th><th>Platoon</th><th>Status</th><th>Actions</th></tr></thead><tbody id="ptsTraineeTbody"><tr><td colspan="8">Loading trainees…</td></tr></tbody></table></div></div>
 </div>
@@ -860,9 +889,37 @@
 <!-- ═══════════════════ EMPLOYEES ═══════════════════ -->
 <div id="screen-employees" class="screen">
 <div class="page-hdr" style="display:flex;justify-content:space-between;align-items:flex-start">
- <div><div class="page-title">Staff Directory</div><div class="page-sub">Police Training College Lahore staff profiles · names sorted A–Z · select View for details</div></div>
+ <div><div class="page-title">All Staff</div><div class="page-sub">Police Training College Lahore staff — device-wise roster and directory</div></div>
  <button class="btn btn-primary" onclick="openAddEmployeeForm()" data-permission="super_admin">+ Add Employee</button>
 </div>
+
+<!-- Device Employee Search Bar -->
+<div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap">
+  <input class="f-input" id="staffDeviceSearch" type="search" placeholder="🔍 Search all staff by name, badge or department…" oninput="filterStaffDeviceList()" style="flex:1;min-width:220px">
+  <button class="btn btn-outline btn-sm" onclick="loadStaffDeviceEmployees(currentStaffDevTab)">↻ Refresh</button>
+</div>
+
+<!-- Device tabs for staff devices -->
+<div id="staffDevTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
+
+<!-- Device employee list (scrollable) -->
+<div class="card" style="margin-bottom:16px">
+  <div class="card-hdr">
+    <span class="card-title" id="staffDevListTitle">Staff Devices — Biometric Employees</span>
+    <span class="access-help" id="staffDevListCount">—</span>
+  </div>
+  <div style="max-height:380px;overflow-y:auto">
+    <table style="width:100%;border-collapse:collapse;font-size:13px">
+      <thead style="position:sticky;top:0;background:var(--bg2,#f8fafc);z-index:1">
+        <tr><th style="padding:8px 10px;text-align:left;font-weight:600">Sr.</th><th style="padding:8px 10px;text-align:left;font-weight:600">Badge / AC-No.</th><th style="padding:8px 10px;text-align:left;font-weight:600">Name</th><th style="padding:8px 10px;text-align:left;font-weight:600">Branch / Department</th><th style="padding:8px 10px;text-align:left;font-weight:600">Device</th><th style="padding:8px 10px;text-align:left;font-weight:600">Actions</th></tr>
+      </thead>
+      <tbody id="staffDevListBody"><tr><td colspan="6" style="padding:18px;text-align:center;color:var(--text2)">Select a device tab above to view staff.</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Staff Directory -->
+<div style="margin-bottom:8px;font-weight:700;font-size:13px;color:var(--text2)">👮 Staff Directory</div>
 <div class="filters">
  <input class="f-input" type="search" id="empSearch" autocomplete="off" placeholder="🔍 Search employee name, ID or branch…" oninput="onEmployeeSearch()">
  <select class="f-input" id="empDept" onchange="empPage=1;renderEmployees()"><option value="">All Branches</option></select>
@@ -1117,7 +1174,7 @@
   <div class="vo-report-summary-grid" id="voReportSummaryCards"><div class="vo-report-summary-card"><span>Total</span><strong>—</strong></div></div>
   <div class="card vo-report-table-card">
     <div class="card-hdr"><span class="card-title" id="voReportTableTitle">Trainee Morning Attendance Report</span><span class="access-help" id="voReportRowCount">Loading report rows…</span></div>
-    <div class="tbl-wrap"><table class="vo-report-table"><thead><tr><th>Sr. No.</th><th>Employee ID / Cap No.</th><th>Name</th><th id="voReportGroupHead">Course</th><th id="voReportSubgroupHead">Platoon</th><th>Shift</th><th>Check In</th><th>Check Out</th><th>Attendance</th></tr></thead><tbody id="voReportTbody"><tr><td colspan="9">Loading report data…</td></tr></tbody></table></div>
+    <div class="tbl-wrap"><table class="vo-report-table"><thead><tr><th>Sr. No.</th><th>Employee ID / Cap No.</th><th>Name</th><th id="voReportGroupHead">Course</th><th id="voReportSubgroupHead">Platoon</th><th>Punch</th><th>Punch State</th><th>Attendance</th><th>Timing</th><th>Late (min)</th><th>Exemption</th></tr></thead><tbody id="voReportTbody"><tr><td colspan="11">Loading report data…</td></tr></tbody></table></div>
   </div>
 </div>
 </div>
