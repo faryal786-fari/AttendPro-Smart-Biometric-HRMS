@@ -1,4 +1,4 @@
-window.ATTENDPRO_BUILD = "2026-12-11-t";
+window.ATTENDPRO_BUILD = "2026-12-14-u";
 
 const apEnglishText = new Map([
  ['Could not load settings:','Could not load settings:'],['Could not save settings:','Could not save settings:'],
@@ -3263,7 +3263,25 @@ function openEmployeeFromList(dbId){const e=employees.find(x=>Number(x.dbId)===N
 // ── New sidebar Discrepancies page. No external services; original MDB untouched. ──
 let discrepancyTimer=null,currentDiscrepancy=null,discrepancyPage=1,discrepancyData=[];
 function debounceDiscrepancies(){clearTimeout(discrepancyTimer);discrepancyTimer=setTimeout(()=>{discrepancyPage=1;loadDiscrepancies();},250);}
-function resetDiscrepancies(){for(const id of ['discFrom','discTo','discSearch','discIssue']){const el=document.getElementById(id);if(el)el.value='';}document.getElementById('discState').value='open';discrepancyPage=1;loadDiscrepancies();}
+function resetDiscrepancies(){for(const id of ['discFrom','discTo','discSearch','discIssue','discPersonType']){const el=document.getElementById(id);if(el)el.value='';}document.getElementById('discState').value='open';discrepancyPage=1;loadDiscrepancies();}
+function showDiscrepanciesFiltered(personType,el){
+  showScreen('discrepancies',el);
+  const pt=document.getElementById('discPersonType');if(pt)pt.value=personType||'';
+  const title=document.getElementById('discPageTitle');
+  if(title)title.textContent=personType==='staff'?'Staff Discrepancies':personType==='trainee'?'Trainee Discrepancies':'Discrepancies';
+  discrepancyPage=1;loadDiscrepancies();
+}
+function showReportsFiltered(personType,el){
+  showScreen('reports',el);
+  const title=document.getElementById('reportsPageTitle');
+  const sub=document.getElementById('reportsPageSub');
+  if(title)title.textContent=personType==='staff'?'Staff Reports':personType==='trainee'?'Trainee Reports':'Reports & Exports';
+  if(sub)sub.textContent=personType==='staff'?'Staff attendance reports and exports':personType==='trainee'?'Trainee attendance reports and exports':'Generate, preview, and print attendance reports';
+  setTimeout(()=>{
+    const anchor=document.getElementById(personType==='staff'?'rptStaffAnchor':'rptTraineeAnchor');
+    if(anchor)anchor.scrollIntoView({behavior:'smooth',block:'start'});
+  },120);
+}
 function populateDiscrepancyEmployees(){
  const el=document.getElementById('discEmployeeSelect');if(!el)return;
  const previous=el.value;
@@ -3274,7 +3292,7 @@ function populateDiscrepancyEmployees(){
 async function loadDiscrepancies(){
  const tbody=document.getElementById('discTbody');if(!tbody)return;
  const q=new URLSearchParams({state:document.getElementById('discState').value, page:String(discrepancyPage),per_page:'50'});
- for(const [param,id] of [['from_date','discFrom'],['to_date','discTo'],['issue','discIssue'],['search','discSearch']]){
+ for(const [param,id] of [['from_date','discFrom'],['to_date','discTo'],['issue','discIssue'],['search','discSearch'],['person_type','discPersonType']]){
   const v=document.getElementById(id)?.value?.trim();if(v)q.set(param,v);
  }
  tbody.innerHTML='<tr><td colspan="9">Loading discrepancies…</td></tr>';

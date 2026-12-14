@@ -2548,7 +2548,7 @@ def apply_auto_biometric_exceptions(work_date=None, employee_id=None):
 
 @app.get('/api/discrepancies')
 @redis_cached_endpoint('discrepancies')
-def list_discrepancies(request: Request, from_date:str='', to_date:str='', state:str='open', issue:str='', search:str='',page:int=1,per_page:int=50):
+def list_discrepancies(request: Request, from_date:str='', to_date:str='', state:str='open', issue:str='', search:str='',person_type:str='',page:int=1,per_page:int=50):
     require_roles(request,'view_only','supervisor','super_admin')
     with connection() as db:
         # Default to the newest imported report, not server's calendar date.
@@ -2559,7 +2559,9 @@ def list_discrepancies(request: Request, from_date:str='', to_date:str='', state
         if l>r or (r-l).days>366:raise HTTPException(400,'Choose a valid date range up to 366 days')
         if state not in ('open','resolved','all'):raise HTTPException(400,'Invalid state filter')
         if issue and issue not in ISSUE_LABELS:raise HTTPException(400,'Invalid issue filter')
+        if person_type and person_type not in ('staff','trainee'):raise HTTPException(400,'Invalid person_type filter')
         where=['d.work_date BETWEEN ? AND ?'];args=[l.isoformat(),r.isoformat()]
+        if person_type:where.append('e.person_type=?');args.append(person_type)
         if search:
             where.append('(e.name LIKE ? OR e.badge_number LIKE ? OR e.device_user_id LIKE ?)')
             args.extend([f'%{search.strip()}%']*3)
@@ -2698,19 +2700,7 @@ async def create_employee(request:Request):
   if len(val)>maximum:raise HTTPException(400,key+' is too long')
   fields[key]=val
  device_id='manual-'+secrets.token_hex(12)
- if CLOUD_ENABLED:
-  actor=require_roles(request,'super_admin')
-  remote=cloud_or_503(lambda:cloud.rpc('attendpro_create_employee',{
-     'p_actor':actor['auth_id'],'p_device_user_id':device_id,
-     'p_badge_number':fields['badge_number'],'p_name':name,'p_department':fields['department'],
-     'p_designation':fields['designation'],'p_shift':fields['shift']}))
-  with WRITE_LOCK:
-   with connection() as db:
-    db.execute('''INSERT OR IGNORE INTO employees(id,device_user_id,source_userid,badge_number,name,
-       department,designation,shift,active) VALUES(?,?,?,?,?,?,?,?,1)''',(
-       int(remote['id']),device_id,None,fields['badge_number'] or None,name,
-       fields['department'],fields['designation'],fields['shift']))
-  return {'success':True,'employee':dict(remote),'message':'Employee created in Supabase; MDB unchanged.'}
+ # Always create in local SQLite first; cloud sync is best-effort.
  with WRITE_LOCK:
   with connection() as db:
    if fields['badge_number'] and db.execute('SELECT 1 FROM employees WHERE badge_number=?',(fields['badge_number'],)).fetchone():
@@ -2718,11 +2708,13 @@ async def create_employee(request:Request):
    cur=db.execute('''INSERT INTO employees (device_user_id,source_userid,badge_number,name,department,designation,shift,active)
      VALUES(?,NULL,?,?,?,?,?,1)''',(device_id,fields['badge_number'] or None,name,fields['department'],fields['designation'],fields['shift']))
    employee=dict(db.execute('SELECT * FROM employees WHERE id=?',(cur.lastrowid,)).fetchone())
-   if CLOUD_ENABLED:
-    from .cloud_projection import EMP_COLUMNS
-    record={k:employee.get(k) for k in EMP_COLUMNS};record['active']=True
-    cloud_or_503(lambda:cloud.upsert('attendpro_employees',record,'id'))
- return {'success':True,'employee':employee,'message':'Employee saved in Supabase.' if CLOUD_ENABLED else 'Employee created in local AttendPro database. Original MDB unchanged.'}
+ if CLOUD_ENABLED:
+  try:
+   from .cloud_projection import EMP_COLUMNS
+   record={k:employee.get(k) for k in EMP_COLUMNS};record['active']=True
+   cloud.upsert('attendpro_employees',record,'id')
+  except Exception as _ce:print(f'Cloud sync warning (create_employee): {str(_ce)[:200]}')
+ return {'success':True,'employee':employee,'message':'Employee created in local database. Original biometric device unchanged.'}
 
 @app.patch('/api/employees/{employee_id}')
 async def update_employee_profile(employee_id:int,request:Request):
@@ -2739,17 +2731,17 @@ async def update_employee_profile(employee_id:int,request:Request):
         if any(len(values[field])>180 for field in allowed):raise HTTPException(400,'Profile field is too long')
         if values['email'] and ('@' not in values['email'] or len(values['email'])>180):
             raise HTTPException(400,'Invalid email address')
+        with WRITE_LOCK:
+            db.execute('UPDATE employees SET '+','.join(field+'=?' for field in allowed)+
+                       ',updated_at=CURRENT_TIMESTAMP WHERE id=?',list(values.values())+[employee_id])
         if CLOUD_ENABLED:
             try:
                 cloud.upsert('attendpro_employee_profile_overrides',{
                     'employee_id':employee_id,**values,'updated_by':actor['auth_id']},'employee_id')
-            except CloudError as exc:
-                raise HTTPException(503,'Supabase profile override could not be saved. Apply migration 003 and check the cloud connection: '+str(exc)) from exc
-        with WRITE_LOCK:
-            db.execute('UPDATE employees SET '+','.join(field+'=?' for field in allowed)+
-                       ',updated_at=CURRENT_TIMESTAMP WHERE id=?',list(values.values())+[employee_id])
+            except Exception as _ce:
+                print(f'Cloud sync warning (employee_profile): {str(_ce)[:200]}')
     return {'success':True,'employee_id':employee_id,'profile':values,
-            'saved_to':'supabase' if CLOUD_ENABLED else 'local',
+            'saved_to':'local',
             'original_mdb_changed':False}
 
 @app.get('/api/employees')
@@ -2994,12 +2986,13 @@ async def update_app_config(request:Request):
     except Exception:
         raise HTTPException(400,'Invalid JSON settings payload.')
     config=_validate_app_config(body)
+    # Local save always; cloud is best-effort.
     if CLOUD_ENABLED:
         try:
             cloud.upsert('attendpro_app_settings',{
                 'key':'app_config','value':config,'updated_by':user.get('auth_id')},'key')
-        except CloudError as exc:
-            raise HTTPException(503,'Shared settings could not be saved. Check Supabase migration 004 and permissions: '+str(exc)) from exc
+        except Exception as _ce:
+            print(f'Cloud sync warning (app_config): {str(_ce)[:200]}')
     with WRITE_LOCK:
         with connection() as db:
             db.execute('''INSERT INTO app_config(key,value,updated_by,updated_at)

@@ -334,33 +334,29 @@
   <div class="sb-section">Trainee Management</div>
   <div class="nav-item" onclick="showScreen('trainees',this)" data-screen="trainees"><span class="nav-label">All Trainees</span></div>
   <div class="nav-item" onclick="showScreen('pts-trainee-attendance',this)" data-screen="pts-trainee-attendance"><span class="nav-label">Trainee Attendance</span></div>
-<div class="nav-item" onclick="showScreen('pts-trainee-osd',this)" data-screen="pts-trainee-osd"><span class="nav-label">Trainee OSD</span></div>
-<div class="nav-item" onclick="showScreen('pts-trainee-osd-permission',this)" data-screen="pts-trainee-osd-permission"><span class="nav-label">Trainee Permission</span></div>
-<div class="nav-item" onclick="showScreen('pts-trainee-duty-rest',this)" data-screen="pts-trainee-duty-rest"><span class="nav-label">Trainee Duty Rest</span></div>
+  <div class="nav-item" onclick="showScreen('pts-trainee-osd',this)" data-screen="pts-trainee-osd"><span class="nav-label">Trainee OSD</span></div>
+  <div class="nav-item" onclick="showScreen('pts-trainee-osd-permission',this)" data-screen="pts-trainee-osd-permission"><span class="nav-label">Trainee Permission</span></div>
+  <div class="nav-item" onclick="showScreen('pts-trainee-duty-rest',this)" data-screen="pts-trainee-duty-rest"><span class="nav-label">Trainee Duty Rest</span></div>
+  <div class="nav-item" onclick="showScreen('pts-trainee-leave',this)" data-screen="pts-trainee-leave"><span class="nav-label">Trainee Leave</span></div>
+  <div class="nav-item" onclick="showDiscrepanciesFiltered('trainee',this)" data-screen="discrepancies"><span class="nav-label">Trainee Discrepancies</span></div>
+  <div class="nav-item" onclick="showReportsFiltered('trainee',this)" data-screen="reports"><span class="nav-label">Trainee Reports</span></div>
 
   <div class="sb-section">Staff Management</div>
   <div class="nav-item" onclick="showScreen('employees',this)" data-screen="employees"><span class="nav-label">All Staff</span></div>
-<div class="nav-item" onclick="showScreen('pts-staff-osd',this)" data-screen="pts-staff-osd"><span class="nav-label">Staff OSD</span></div>
-<div class="nav-item" onclick="showScreen('pts-staff-osd-permission',this)" data-screen="pts-staff-osd-permission"><span class="nav-label">Staff Permission</span></div>
-<div class="nav-item" onclick="showScreen('pts-staff-osd-permanent',this)" data-screen="pts-staff-osd-permanent"><span class="nav-label">Staff OSD Permanent</span></div>
-
-  <div class="sb-section" id="navGroupLeave">Leave &amp; Permissions</div>
-  <div class="nav-item" onclick="showScreen('pts-trainee-leave',this)" data-screen="pts-trainee-leave"><span class="nav-label">Trainee Leave</span></div>
-
-
+  <div class="nav-item" onclick="showScreen('pts-staff-osd',this)" data-screen="pts-staff-osd"><span class="nav-label">Staff OSD</span></div>
+  <div class="nav-item" onclick="showScreen('pts-staff-osd-permission',this)" data-screen="pts-staff-osd-permission"><span class="nav-label">Staff Permission</span></div>
+  <div class="nav-item" onclick="showScreen('pts-staff-osd-permanent',this)" data-screen="pts-staff-osd-permanent"><span class="nav-label">Staff OSD Permanent</span></div>
+  <div class="nav-item" onclick="showScreen('pts-duty-rest',this)" data-screen="pts-duty-rest"><span class="nav-label">Staff Duty Rest</span></div>
   <div class="nav-item" onclick="showScreen('pts-staff-leave',this)" data-screen="pts-staff-leave"><span class="nav-label">Staff Leave</span></div>
-
-
-  <div class="nav-item" onclick="showScreen('pts-duty-rest',this)" data-screen="pts-duty-rest"><span class="nav-label">Duty Rest</span></div>
-  <div class="nav-item" onclick="showScreen('leave',this)" data-screen="leave"><span class="nav-label">Leave &amp; Holidays</span></div>
+  <div class="nav-item" onclick="showDiscrepanciesFiltered('staff',this)" data-screen="discrepancies"><span class="nav-label">Staff Discrepancies</span></div>
+  <div class="nav-item" onclick="showReportsFiltered('staff',this)" data-screen="reports"><span class="nav-label">Staff Reports</span></div>
 
   <div class="sb-section" id="navGroupAttendance">Attendance &amp; Records</div>
   <div class="nav-item" onclick="showScreen('records',this)" data-screen="records"><span class="nav-label">Attendance Records</span></div>
-  <div class="nav-item" onclick="showScreen('discrepancies',this)" data-screen="discrepancies"><span class="nav-label">Discrepancies</span></div>
   <div class="nav-item" onclick="showScreen('biometric-data',this)" data-screen="biometric-data"><span class="nav-label">📡 Device Punch Database</span></div>
 
-  <div class="sb-section">Reports</div>
-  <div class="nav-item" onclick="showScreen('reports',this)" data-screen="reports"><span class="nav-label">Reports &amp; Exports</span></div>
+  <div class="sb-section" id="navGroupLeave">Leave &amp; Holidays</div>
+  <div class="nav-item" onclick="showScreen('leave',this)" data-screen="leave"><span class="nav-label">Leave &amp; Holidays</span></div>
 
   <div class="sb-section" id="navGroupSystem">System</div>
   <div class="nav-item" onclick="showScreen('device',this)" data-screen="device"><span class="nav-label">Device Status</span></div>
@@ -909,7 +905,7 @@
 
 <!-- ═══════════════════ DISCREPANCIES ═══════════════════ -->
 <div id="screen-discrepancies" class="screen">
-  <div class="page-hdr"><div class="page-title">Discrepancies</div>
+  <div class="page-hdr"><div class="page-title" id="discPageTitle">Discrepancies</div>
    <div class="page-sub">Review incomplete punches and manually confirmed biometric setup issues. No automatic leave changes.</div></div>
   <div class="kpi-grid discrepancy-kpis">
     <div class="kpi-card kpi-blue"><div class="kpi-label">Total Issues</div><div class="kpi-value" id="discTotal">—</div></div>
@@ -926,6 +922,7 @@
       <option value="missing_check_out">Missing Check-out</option><option value="missing_check_in">Missing Check-in</option>
       <option value="biometric_not_configured">Biometric Not Configured</option><option value="leave_with_punch">Leave With Attendance Punch</option></select>
     <select class="f-input" id="discState" onchange="loadDiscrepancies()"><option value="open">Needs Review</option><option value="resolved">Reviewed</option><option value="all">All</option></select>
+    <select class="f-input" id="discPersonType" onchange="loadDiscrepancies()" title="Filter by person type"><option value="">All (Staff + Trainee)</option><option value="staff">Staff Only</option><option value="trainee">Trainee Only</option></select>
     <button class="btn btn-outline btn-sm" onclick="resetDiscrepancies()">Clear</button>
     <button class="btn btn-outline btn-sm" onclick="loadDiscrepancies()">↻ Refresh</button>
     <button class="btn btn-outline btn-sm" onclick="exportApDiscrepancies('csv')">Export CSV</button>
@@ -993,11 +990,11 @@
 
 <!-- ═══════════════════ REPORTS ═══════════════════ -->
 <div id="screen-reports" class="screen">
-<div class="page-hdr"><div class="page-title">Reports & Exports</div><div class="page-sub">Generate, preview, and print attendance reports</div></div>
+<div class="page-hdr"><div class="page-title" id="reportsPageTitle">Reports &amp; Exports</div><div class="page-sub" id="reportsPageSub">Generate, preview, and print attendance reports</div></div>
 <div id="standardReportsContent">
 
 <!-- ═══ STAFF REPORTS ═══ -->
-<div style="margin-bottom:8px"><span style="font-size:13px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.06em">👮 Staff Reports</span></div>
+<div id="rptStaffAnchor" style="margin-bottom:8px"><span style="font-size:13px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.06em">👮 Staff Reports</span></div>
 <div class="grid2" style="align-items:start;margin-bottom:24px">
   <div>
     <div class="card" style="margin-bottom:14px">
@@ -1050,7 +1047,7 @@
 </div>
 
 <!-- ═══ TRAINEE REPORTS ═══ -->
-<div style="margin-bottom:8px;margin-top:8px"><span style="font-size:13px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.06em">🎓 Trainee Reports</span></div>
+<div id="rptTraineeAnchor" style="margin-bottom:8px;margin-top:8px"><span style="font-size:13px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.06em">🎓 Trainee Reports</span></div>
 <div class="grid2" style="align-items:start">
   <div>
     <div class="card pts-report-panel" id="ptsTraineeReportPanel" style="margin-bottom:14px">
